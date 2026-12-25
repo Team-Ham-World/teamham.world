@@ -30,6 +30,8 @@ export const STATUS_LABELS: Record<ProjectStatus, string> = {
 
 export interface Project {
   slug: string;
+  /** Slugs this project had before a rename. Saved member pages may hold one. */
+  formerSlugs?: string[];
   name: string;
   shortDescription: string;
   type: string;
@@ -98,14 +100,28 @@ export const PROJECTS: Project[] = [
     },
   },
   {
-    // Provisional slug — must be finalized before any external sharing.
-    slug: "untitled-quiz-show",
-    name: "Untitled quiz-show game",
+    slug: "quiz",
+    formerSlugs: ["untitled-quiz-show"],
+    name: "HAM Quiz",
     shortDescription:
-      "A modern and fair quiz-show game inspired by Jeopardy (the eventual product and domain name will not use \"Jeopardy\").",
+      "A quiz-show party game for two to six players. One friend hosts, the board goes up on the TV, and your phone is the buzzer.",
     type: "game",
-    status: "planning",
+    status: "playable",
     makers: [],
     featured: false,
+    links: {
+      publicUrl: "https://quiz.teamham.world",
+    },
+    artwork: {
+      src: "/project-art/quiz-v1.png",
+      alt: "HAM Quiz: Beat your friends to the buzzer. A party quiz for 2–6 players, with a colored buzzer for each of them.",
+    },
   },
 ];
+
+/** Finds a project by its slug, or by one it had before a rename. */
+export function findProject(slug: string): Project | undefined {
+  return PROJECTS.find(
+    (project) => project.slug === slug || project.formerSlugs?.includes(slug),
+  );
+}

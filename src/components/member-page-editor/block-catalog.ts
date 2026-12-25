@@ -1,4 +1,4 @@
-import { PROJECTS } from "@/data/projects";
+import { findProject, PROJECTS } from "@/data/projects";
 import type {
   AdditionalLinksBlock,
   CalloutQuoteBlock,
@@ -145,7 +145,8 @@ export const HAM_PROJECT_CHOICES = PROJECTS.map((project) => ({
 }));
 
 export function hamProjectFacts(projectSlug: string) {
-  return HAM_PROJECT_CHOICES.find((project) => project.slug === projectSlug) ?? null;
+  const slug = findProject(projectSlug)?.slug;
+  return HAM_PROJECT_CHOICES.find((project) => project.slug === slug) ?? null;
 }
 
 /**

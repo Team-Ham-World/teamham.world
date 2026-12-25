@@ -623,7 +623,10 @@ describe("MemberPageV2View project blocks", () => {
     }
   });
 
-  it("renders HAM featured project with registry facts", () => {
+  it.each([
+    ["its slug", "quiz"],
+    ["the slug it had before a rename", "untitled-quiz-show"],
+  ])("renders HAM featured project with registry facts by %s", (_, projectSlug) => {
     const doc: MemberPageDocumentV2 = {
       ...MINIMAL_DOC,
       blocks: [
@@ -633,7 +636,7 @@ describe("MemberPageV2View project blocks", () => {
           variant: "card",
           project: {
             kind: "ham",
-            projectSlug: "untitled-quiz-show",
+            projectSlug,
           },
         },
       ],
@@ -647,9 +650,10 @@ describe("MemberPageV2View project blocks", () => {
       />
     );
 
-    expect(html).toContain("Untitled quiz-show game");
+    expect(html).toContain("HAM Quiz");
     expect(html).toContain("game");
-    expect(html).toContain("IN PLANNING");
+    expect(html).toContain("PLAYABLE");
+    expect(html).toContain('href="https://quiz.teamham.world"');
   });
 
   it("renders HAM registry artwork directly from the reviewed static catalog", () => {

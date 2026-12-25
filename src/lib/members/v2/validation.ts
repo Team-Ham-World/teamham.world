@@ -1,6 +1,6 @@
 import { toUnicode } from "punycode";
 
-import { PROJECTS } from "@/data/projects";
+import { findProject } from "@/data/projects";
 import type {
   AdditionalLinksBlock,
   CalloutQuoteBlock,
@@ -72,7 +72,6 @@ interface ParseState {
 type Parsed<T> = { ok: true; value: T } | { ok: false };
 
 const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f-\u009f]/u;
-const PROJECT_SLUGS = new Set(PROJECTS.map((project) => project.slug));
 const SOCIAL_PLATFORM_IDS = new Set<string>(MEMBER_SOCIAL_PLATFORM_IDS);
 
 function addError(
@@ -508,7 +507,7 @@ function parseProject(
       state,
     );
     if (!projectSlug.ok) return null;
-    if (!PROJECT_SLUGS.has(projectSlug.value)) {
+    if (!findProject(projectSlug.value)) {
       addError(
         state,
         [...path, "projectSlug"],

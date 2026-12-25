@@ -10,7 +10,12 @@ import {
 import { FormSubmitButton } from "@/components/form-submit-button";
 import { ProjectArtwork } from "@/components/project-visuals";
 import { SocialIcon } from "@/components/social-links";
-import { PROJECTS, STATUS_LABELS, type ProjectStatus } from "@/data/projects";
+import {
+  findProject,
+  PROJECTS,
+  STATUS_LABELS,
+  type ProjectStatus,
+} from "@/data/projects";
 import type { MemberPublicPage } from "@/lib/members/model";
 import { SOCIAL_PLATFORMS } from "@/lib/members/socials";
 import { MEMBER_LIMITS } from "@/lib/members/validation";
@@ -223,7 +228,11 @@ export function MemberEditor({ member }: { member: MemberPublicPage }) {
               <select
                 id="projectSlug"
                 name="projectSlug"
-                defaultValue={member.showcase?.kind === "project" ? member.showcase.projectSlug : ""}
+                defaultValue={
+                  member.showcase?.kind === "project"
+                    ? findProject(member.showcase.projectSlug)?.slug
+                    : ""
+                }
                 className={INPUT_CLASS}
               >
                 <option value="">Choose a project</option>

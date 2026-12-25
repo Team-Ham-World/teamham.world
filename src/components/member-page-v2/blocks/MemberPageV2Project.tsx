@@ -5,7 +5,7 @@ import type {
 } from "@/lib/members/v2/document";
 import type { AssetMetadata } from "../MemberPageV2View";
 
-import { PROJECTS } from "@/data/projects";
+import { findProject } from "@/data/projects";
 import { ProjectArtwork, StatusStamp } from "@/components/project-visuals";
 import { MemberPageV2Image } from "./MemberPageV2Image";
 
@@ -32,7 +32,7 @@ export function resolveMemberPageProject(
   assetMetadata: ReadonlyMap<string, AssetMetadata>,
 ): ResolvedMemberPageProject | null {
   if (ref.kind === "ham") {
-    const project = PROJECTS.find((entry) => entry.slug === ref.projectSlug);
+    const project = findProject(ref.projectSlug);
     if (!project) return null;
 
     return {

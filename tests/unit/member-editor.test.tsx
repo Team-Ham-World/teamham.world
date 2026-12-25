@@ -62,6 +62,15 @@ describe("member editor showcase fields", () => {
     for (const project of PROJECTS) expect(html).toContain(project.name);
   });
 
+  it("selects a HAM project saved under the slug it had before a rename", () => {
+    const html = renderEditor({
+      kind: "project",
+      projectSlug: "untitled-quiz-show",
+    });
+
+    expect(html).toContain('<option value="quiz" selected="">HAM Quiz</option>');
+  });
+
   it("shows only the external project fields for an external project", () => {
     const html = renderEditor({
       kind: "external",
