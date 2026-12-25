@@ -188,6 +188,13 @@ describe("member model and validation", () => {
     });
   });
 
+  it("still recognizes a project saved under the slug it had before a rename", () => {
+    const saved = { kind: "project", projectSlug: "untitled-quiz-show" } as const;
+
+    expect(parseMemberShowcase(saved)).toEqual(saved);
+    expect(resolveShowcase(saved)).toMatchObject({ name: "HAM Quiz" });
+  });
+
   it("resolves HAM projects and passes external showcases to the renderer", () => {
     const project = PROJECTS[0];
     expect(resolveShowcase({ kind: "project", projectSlug: project.slug })).toMatchObject({

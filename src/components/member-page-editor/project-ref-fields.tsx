@@ -137,7 +137,7 @@ function HamProjectFields({
       <SelectField
         id={`${idPrefix}-ham-slug`}
         label="HAM project"
-        value={projectSlug}
+        value={facts?.slug ?? projectSlug}
         options={HAM_PROJECT_CHOICES.map((project) => ({
           value: project.slug,
           label: project.name,

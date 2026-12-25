@@ -1,4 +1,4 @@
-import { PROJECTS, type ProjectStatus } from "@/data/projects";
+import { findProject, type ProjectStatus } from "@/data/projects";
 import {
   isValidMemberSlug,
   type MemberShowcase,
@@ -132,7 +132,7 @@ export function parseMemberShowcase(value: unknown): MemberShowcase | null {
   if (value.kind === "project") {
     if (!hasOnlyKeys(value, ["kind", "projectSlug"])) return null;
     if (typeof value.projectSlug !== "string") return null;
-    if (!PROJECTS.some((project) => project.slug === value.projectSlug)) return null;
+    if (!findProject(value.projectSlug)) return null;
     return { kind: "project", projectSlug: value.projectSlug };
   }
 

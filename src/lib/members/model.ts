@@ -1,4 +1,4 @@
-import { PROJECTS, type Project, type ProjectStatus } from "@/data/projects";
+import { findProject, type Project, type ProjectStatus } from "@/data/projects";
 import type { MemberSocialLinks } from "@/lib/members/socials";
 
 export type MemberShowcase =
@@ -120,7 +120,7 @@ export function resolveShowcase(
   if (!showcase) return null;
 
   if (showcase.kind === "project") {
-    const project = PROJECTS.find((item) => item.slug === showcase.projectSlug);
+    const project = findProject(showcase.projectSlug);
     return project ? resolveProjectShowcase(project) : null;
   }
 

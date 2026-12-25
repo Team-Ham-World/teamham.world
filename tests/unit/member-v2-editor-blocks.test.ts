@@ -10,6 +10,7 @@ import {
   buildHamProjectRef,
   buildProjectListBlock,
   buildRichTextBlock,
+  hamProjectFacts,
   isLikelyHttpsUrl,
   parseEmbedInput,
 } from "@/components/member-page-editor/block-catalog";
@@ -304,6 +305,14 @@ describe("newly built blocks are valid on arrival", () => {
       shortDescription: "A small cooperative game",
       type: "Tabletop game",
     });
+  });
+
+  it("finds the catalog facts of a project saved under a former slug", () => {
+    expect(hamProjectFacts("untitled-quiz-show")).toMatchObject({
+      slug: "quiz",
+      name: "HAM Quiz",
+    });
+    expect(hamProjectFacts("missing")).toBeNull();
   });
 
   it("produces a document the schema accepts for every creatable block", () => {
