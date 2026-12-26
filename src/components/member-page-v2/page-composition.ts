@@ -16,15 +16,21 @@ export type MemberPageV2Layout = {
 };
 
 /**
- * A row can never occupy the header slot: its blocks use the standard body
- * presentation, because a half-width column cannot borrow the profile's own
- * grid place.
+ * The block that stands beside the profile, if the page has a place for one.
+ *
+ * Only the side-by-side header does: it is the default, so a page without a
+ * chosen header has it. A row can never take the place, because a half-width
+ * column cannot borrow the profile's own grid place, and neither can a
+ * divider, which would have nothing above it to divide.
  */
 export function getHeaderSlotBlock(
   document: MemberPageDocumentV2,
 ): MemberBlock | null {
+  if (document.frame.look?.header !== undefined) return null;
   const [entry] = document.blocks;
-  return entry && entry.type !== "row" ? entry : null;
+  return entry && entry.type !== "row" && entry.type !== "divider"
+    ? entry
+    : null;
 }
 
 export function composeMemberPageV2Layout(
@@ -93,6 +99,9 @@ export function memberPageV2LeafRenderable(
     case "additionalLinks":
     case "calloutQuote":
     case "embed":
+    case "facts":
+    case "divider":
+    case "puff":
       return true;
     case "image":
       return assetMetadata.has(block.image.assetId);
@@ -135,17 +144,4 @@ export function planMemberPageV2Entry(
   if (leftRenderable) return { kind: "survivor", key, block: left };
   if (rightRenderable) return { kind: "survivor", key, block: right };
   return { kind: "omitted" };
-}
-
-/**
- * `minmax(0,…)` keeps long content from stretching a track past the page.
- */
-const ROW_GRID_CLASSES: Record<MemberBlockRowRatio, string> = {
-  "1:1": "grid grid-cols-1 gap-14 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]",
-  "1:2": "grid grid-cols-1 gap-14 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]",
-  "2:1": "grid grid-cols-1 gap-14 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]",
-};
-
-export function memberPageV2RowGridClass(ratio: MemberBlockRowRatio): string {
-  return ROW_GRID_CLASSES[ratio];
 }

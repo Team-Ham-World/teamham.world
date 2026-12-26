@@ -1,43 +1,69 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
-import type {
-  AdditionalLinksBlock,
-  CalloutQuoteBlock,
-  EmbedBlock,
-  FeaturedProjectBlock,
-  GalleryBlock,
-  ImageBlock,
-  MemberBlock,
-  MemberBlockRowRatio,
-  ProjectListBlock,
+import {
+  calloutTakesAttribution,
+  memberBlockDefaultHeading,
+  memberBlockTakesHeading,
+  type AdditionalLinksBlock,
+  type CalloutQuoteBlock,
+  type DividerBlock,
+  type EmbedBlock,
+  type FactsBlock,
+  type FeaturedProjectBlock,
+  type GalleryBlock,
+  type HeadedMemberBlock,
+  type ImageBlock,
+  type MemberBlock,
+  type MemberBlockRowRatio,
+  type ProjectListBlock,
+  type PuffBlock,
+  type RichTextBlock,
 } from "@/lib/members/v2/document";
 import {
+  MAX_BLOCK_HEADING_CHARS,
   MAX_CAPTION_CHARS,
   MAX_COLLECTION_ITEMS,
   MIN_GALLERY_ITEMS,
 } from "@/lib/members/v2/limits";
 
+import type { EditorAsset } from "./asset-api";
+import { buildReadyImageRef, type ImageUseDraft } from "./asset-model";
 import {
   EDITOR_FIELD_LIMITS,
   buildHamProjectRef,
-  editorBlockKind,
   isLikelyHttpsUrl,
   parseEmbedInput,
   HAM_PROJECT_CHOICES,
 } from "./block-catalog";
-import type { EditorAsset } from "./asset-api";
-import { buildReadyImageRef, type ImageUseDraft } from "./asset-model";
-import { blockTypeLabel } from "./document-ops";
 import {
+  CALLOUT_LOOKS,
+  DIVIDER_LOOKS,
+  EMBED_LOOKS,
+  FACTS_LOOKS,
+  FEATURED_PROJECT_LOOKS,
+  GALLERY_LOOKS,
+  IMAGE_LOOKS,
+  LINKS_LOOKS,
+  PROJECT_LIST_LOOKS,
+  PUFF_LOOKS,
+  RICH_TEXT_LOOKS,
+} from "./block-looks";
+import { ChoiceTiles } from "./choice-tiles";
+import { CollectionItem, moveItem } from "./collection-item";
+import { withBlockHeading } from "./document-ops";
+import {
+  CheckboxField,
   EDITOR_CONTROL,
+  EDITOR_HINT,
   EDITOR_PRIMARY_CONTROL,
   InspectorSection,
   SelectField,
   TextAreaField,
   TextField,
 } from "./editor-controls";
+import { PlusIcon } from "./editor-icons";
 import type { MemberEditorIdGenerator } from "./ids";
 import {
   ImageDraftFields,
@@ -50,24 +76,15 @@ import {
   type RichTextTransientDraft,
 } from "./rich-text-editor-lazy";
 
-export function BlockInspector({
-  block,
-  onChange,
-  nextId,
-  assets,
-  richTextTransient,
-  onRichTextTransientChange,
-  rowRatio = null,
-  pairingAvailability = null,
-  onPair,
-  onSetRatio,
-  onSwapSides,
-  onSplitRow,
-}: {
+type OnBlockChange = (block: MemberBlock) => void;
+
+export interface BlockInspectorProps {
   block: MemberBlock;
-  onChange: (block: MemberBlock) => void;
+  onChange: OnBlockChange;
   nextId: MemberEditorIdGenerator;
   assets: readonly EditorAsset[];
+  /** The block stands beside the profile, which gives it another title. */
+  besideProfile?: boolean;
   richTextTransient?: RichTextTransientDraft;
   onRichTextTransientChange?: (draft: RichTextTransientDraft | null) => void;
   rowRatio?: MemberBlockRowRatio | null;
@@ -76,61 +93,44 @@ export function BlockInspector({
   onSetRatio?: (ratio: MemberBlockRowRatio) => void;
   onSwapSides?: () => void;
   onSplitRow?: () => void;
-}) {
-  const kind = editorBlockKind(block.type);
+}
 
+/** Everything about one block: how it looks, its title, what is in it. */
+export function BlockInspector({
+  block,
+  onChange,
+  besideProfile = false,
+  rowRatio = null,
+  pairingAvailability = null,
+  onPair,
+  onSetRatio,
+  onSwapSides,
+  onSplitRow,
+  ...content
+}: BlockInspectorProps) {
   return (
     <div className="space-y-6">
-      <InspectorSection title={blockTypeLabel(block.type)} description={kind.description}>
-        {block.type === "featuredProject" ? (
-          <FeaturedProjectFields block={block} assets={assets} onChange={onChange} />
-        ) : null}
-        {block.type === "projectList" ? (
-          <ProjectListFields
-            block={block}
-            assets={assets}
-            onChange={onChange}
-            nextId={nextId}
-          />
-        ) : null}
-        {block.type === "additionalLinks" ? (
-          <AdditionalLinksFields block={block} onChange={onChange} nextId={nextId} />
-        ) : null}
-        {block.type === "calloutQuote" ? (
-          <CalloutQuoteFields block={block} onChange={onChange} />
-        ) : null}
-        {block.type === "image" ? (
-          <ImageBlockFields block={block} assets={assets} onChange={onChange} />
-        ) : null}
-        {block.type === "gallery" ? (
-          <GalleryBlockFields
-            block={block}
-            assets={assets}
-            nextId={nextId}
-            onChange={onChange}
-          />
-        ) : null}
-        {block.type === "richText" ? (
-          <RichTextEditorLazy
-            content={block.content}
-            controlId={`block-${block.id}-rich-text`}
-            label="Rich text block content"
-            transientDraft={richTextTransient}
-            onTransientChange={onRichTextTransientChange}
-            onCanonicalChange={(content) => {
-              if (content) onChange({ ...block, content });
-            }}
-          />
-        ) : null}
-        {block.type === "embed" ? (
-          <EmbedFields block={block} onChange={onChange} />
-        ) : null}
+      <InspectorSection>
+        <BlockLook block={block} onChange={onChange} />
       </InspectorSection>
+
+      {block.type !== "divider" ? (
+        <InspectorSection>
+          {memberBlockTakesHeading(block) ? (
+            <HeadingFields
+              block={block}
+              besideProfile={besideProfile}
+              onChange={onChange}
+            />
+          ) : null}
+          <BlockContent block={block} onChange={onChange} {...content} />
+        </InspectorSection>
+      ) : null}
 
       {rowRatio ? (
         <InspectorSection
-          title="Row layout"
-          description="This block shares a row with a partner. Width changes apply to the whole row."
+          title="Row"
+          description="This block shares a row with another one."
         >
           <SelectField
             id={`block-${block.id}-row-ratio`}
@@ -141,15 +141,7 @@ export function BlockInspector({
               { value: "1:2", label: "Right wider" },
               { value: "2:1", label: "Left wider" },
             ]}
-            onChange={(value) => {
-              if (
-                value === "1:1" ||
-                value === "1:2" ||
-                value === "2:1"
-              ) {
-                onSetRatio?.(value);
-              }
-            }}
+            onChange={(value) => onSetRatio?.(value as MemberBlockRowRatio)}
           />
           <div className="flex flex-wrap gap-2">
             <button
@@ -170,11 +162,10 @@ export function BlockInspector({
         </InspectorSection>
       ) : null}
 
-      {pairingAvailability &&
-      (pairingAvailability.previous || pairingAvailability.next) ? (
+      {pairingAvailability?.previous || pairingAvailability?.next ? (
         <InspectorSection
-          title="Pair into a row"
-          description="Place this block beside a neighbouring block in a two-column row."
+          title="Side by side"
+          description="Put this block next to its neighbor. Phones still show them one after the other."
         >
           <div className="flex flex-wrap gap-2">
             {pairingAvailability.previous ? (
@@ -202,90 +193,557 @@ export function BlockInspector({
   );
 }
 
-function EmbedFields({
+/** The one choice every block has: which of its looks it wears. */
+function BlockLook({
   block,
   onChange,
 }: {
-  block: EmbedBlock;
-  onChange: (block: MemberBlock) => void;
+  block: MemberBlock;
+  onChange: OnBlockChange;
+}) {
+  const field = { id: `block-${block.id}-variant`, label: "Look" };
+
+  switch (block.type) {
+    case "richText":
+      return (
+        <ChoiceTiles
+          {...field}
+          value={block.variant ?? "plain"}
+          choices={RICH_TEXT_LOOKS}
+          onChange={(variant) => {
+            const next: RichTextBlock = { ...block };
+            if (variant === "plain") delete next.variant;
+            else next.variant = variant;
+            onChange(next);
+          }}
+        />
+      );
+    case "featuredProject":
+      return (
+        <ChoiceTiles
+          {...field}
+          value={block.variant}
+          choices={FEATURED_PROJECT_LOOKS}
+          onChange={(variant) => onChange({ ...block, variant })}
+        />
+      );
+    case "projectList":
+      return (
+        <ChoiceTiles
+          {...field}
+          value={block.variant}
+          choices={PROJECT_LIST_LOOKS}
+          onChange={(variant) => onChange({ ...block, variant })}
+        />
+      );
+    case "additionalLinks":
+      return (
+        <ChoiceTiles
+          {...field}
+          value={block.variant}
+          choices={LINKS_LOOKS}
+          onChange={(variant) => onChange({ ...block, variant })}
+        />
+      );
+    case "image":
+      return (
+        <ChoiceTiles
+          {...field}
+          value={block.variant}
+          choices={IMAGE_LOOKS}
+          onChange={(variant) => onChange({ ...block, variant })}
+        />
+      );
+    case "gallery":
+      return (
+        <ChoiceTiles
+          {...field}
+          value={block.variant}
+          choices={GALLERY_LOOKS}
+          onChange={(variant) => onChange({ ...block, variant })}
+        />
+      );
+    case "calloutQuote":
+      return (
+        <ChoiceTiles
+          {...field}
+          value={block.variant}
+          choices={CALLOUT_LOOKS}
+          onChange={(variant) =>
+            onChange({
+              ...block,
+              variant,
+              // Only a quote names somebody, so leaving one clears the name.
+              attribution: calloutTakesAttribution(variant)
+                ? block.attribution
+                : null,
+            })
+          }
+        />
+      );
+    case "embed":
+      return (
+        <ChoiceTiles
+          {...field}
+          value={block.variant}
+          choices={EMBED_LOOKS}
+          onChange={(variant) => onChange({ ...block, variant })}
+        />
+      );
+    case "facts":
+      return (
+        <ChoiceTiles
+          {...field}
+          value={block.variant}
+          choices={FACTS_LOOKS}
+          onChange={(variant) => onChange({ ...block, variant })}
+        />
+      );
+    case "divider":
+      return (
+        <ChoiceTiles
+          {...field}
+          value={block.variant}
+          choices={DIVIDER_LOOKS}
+          onChange={(variant) =>
+            onChange({ ...block, variant } satisfies DividerBlock)
+          }
+        />
+      );
+    case "puff":
+      return (
+        <ChoiceTiles
+          {...field}
+          label="Pose"
+          value={block.variant}
+          choices={PUFF_LOOKS}
+          artClassName="h-20"
+          onChange={(variant) => onChange({ ...block, variant })}
+        />
+      );
+  }
+}
+
+/**
+ * The title above a block.
+ *
+ * An empty field means "the usual title", which the placeholder shows. Blocks
+ * that never had a title of their own simply stay without one.
+ */
+function HeadingFields({
+  block,
+  besideProfile,
+  onChange,
+}: {
+  block: HeadedMemberBlock;
+  besideProfile: boolean;
+  onChange: OnBlockChange;
+}) {
+  const usual =
+    besideProfile && block.type === "featuredProject"
+      ? "Showcase"
+      : memberBlockDefaultHeading(block.type);
+  const hidden = block.heading === null;
+
+  return (
+    <div className="space-y-2">
+      {hidden ? null : (
+        <TextField
+          id={`block-${block.id}-heading`}
+          label="Title"
+          optional
+          value={block.heading ?? ""}
+          placeholder={usual ?? "No title"}
+          maxLength={MAX_BLOCK_HEADING_CHARS}
+          onChange={(heading) => onChange(withBlockHeading(block, heading))}
+        />
+      )}
+      {usual ? (
+        <CheckboxField
+          id={`block-${block.id}-heading-hidden`}
+          label="Leave the title out"
+          checked={hidden}
+          onChange={(leaveOut) =>
+            onChange(withBlockHeading(block, leaveOut ? null : undefined))
+          }
+        />
+      ) : null}
+    </div>
+  );
+}
+
+function BlockContent({
+  block,
+  onChange,
+  nextId,
+  assets,
+  richTextTransient,
+  onRichTextTransientChange,
+}: Pick<
+  BlockInspectorProps,
+  | "block"
+  | "onChange"
+  | "nextId"
+  | "assets"
+  | "richTextTransient"
+  | "onRichTextTransientChange"
+>): ReactNode {
+  switch (block.type) {
+    case "richText":
+      return (
+        <RichTextEditorLazy
+          content={block.content}
+          controlId={`block-${block.id}-rich-text`}
+          label="Rich text block content"
+          transientDraft={richTextTransient}
+          onTransientChange={onRichTextTransientChange}
+          onCanonicalChange={(content) => {
+            if (content) onChange({ ...block, content });
+          }}
+        />
+      );
+    case "featuredProject":
+      return (
+        <FeaturedProjectFields
+          block={block}
+          assets={assets}
+          onChange={onChange}
+        />
+      );
+    case "projectList":
+      return (
+        <ProjectListFields
+          block={block}
+          assets={assets}
+          onChange={onChange}
+          nextId={nextId}
+        />
+      );
+    case "additionalLinks":
+      return (
+        <AdditionalLinksFields
+          block={block}
+          onChange={onChange}
+          nextId={nextId}
+        />
+      );
+    case "image":
+      return (
+        <ImageBlockFields block={block} assets={assets} onChange={onChange} />
+      );
+    case "gallery":
+      return (
+        <GalleryBlockFields
+          block={block}
+          assets={assets}
+          nextId={nextId}
+          onChange={onChange}
+        />
+      );
+    case "calloutQuote":
+      return <CalloutQuoteFields block={block} onChange={onChange} />;
+    case "embed":
+      return <EmbedFields block={block} onChange={onChange} />;
+    case "facts":
+      return (
+        <FactsFields block={block} onChange={onChange} nextId={nextId} />
+      );
+    case "puff":
+      return <PuffFields block={block} onChange={onChange} />;
+    case "divider":
+      return null;
+  }
+}
+
+function FeaturedProjectFields({
+  block,
+  assets,
+  onChange,
+}: {
+  block: FeaturedProjectBlock;
+  assets: readonly EditorAsset[];
+  onChange: OnBlockChange;
 }) {
   return (
+    <ProjectRefFields
+      idPrefix={`block-${block.id}-project`}
+      project={block.project}
+      assets={assets}
+      onChange={(project) => onChange({ ...block, project })}
+    />
+  );
+}
+
+function ProjectListFields({
+  block,
+  assets,
+  onChange,
+  nextId,
+}: {
+  block: ProjectListBlock;
+  assets: readonly EditorAsset[];
+  onChange: OnBlockChange;
+  nextId: MemberEditorIdGenerator;
+}) {
+  const { projects } = block;
+
+  return (
     <>
-      <TextAreaField
-        id={`block-${block.id}-url`}
-        label="Iframe code or embed address"
-        rows={5}
-        value={block.url}
-        maxLength={EDITOR_FIELD_LIMITS.embedInput}
-        hint="Paste new iframe code to replace this embed. Only its HTTPS address is saved."
-        error={
-          parseEmbedInput(block.url)
-            ? undefined
-            : "Paste an iframe with a full HTTPS src address, or the address itself."
-        }
-        onChange={(input) => {
-          const parsed = parseEmbedInput(input);
+      <ul className="space-y-2">
+        {projects.map((entry, index) => (
+          <CollectionItem
+            key={entry.id}
+            noun="project"
+            index={index}
+            count={projects.length}
+            removeLabel={`Remove project ${index + 1} from project list`}
+            onMove={(offset) =>
+              onChange({ ...block, projects: moveItem(projects, index, offset) })
+            }
+            onRemove={() =>
+              onChange({
+                ...block,
+                projects: projects.filter((item) => item.id !== entry.id),
+              })
+            }
+          >
+            <ProjectRefFields
+              idPrefix={`block-${block.id}-entry-${entry.id}`}
+              project={entry.project}
+              assets={assets}
+              onChange={(project) =>
+                onChange({
+                  ...block,
+                  projects: projects.map((item) =>
+                    item.id === entry.id ? { ...item, project } : item,
+                  ),
+                })
+              }
+            />
+          </CollectionItem>
+        ))}
+      </ul>
+      <AddItemButton
+        full={projects.length >= EDITOR_FIELD_LIMITS.collectionItems}
+        label="Add another project to project list"
+        onClick={() =>
           onChange({
             ...block,
-            url: parsed?.url ?? input,
-            ...(parsed
-              ? {
-                  variant: parsed.variant,
-                  title: parsed.title
-                    ? parsed.title.slice(0, EDITOR_FIELD_LIMITS.embedTitle)
-                    : block.title,
-                }
-              : {}),
-          });
-        }}
-      />
-      <TextField
-        id={`block-${block.id}-title`}
-        label="Accessible title"
-        value={block.title}
-        maxLength={EDITOR_FIELD_LIMITS.embedTitle}
-        hint="Describe the player or post for people using assistive technology."
-        error={block.title.trim() === "" ? "Add a short title." : undefined}
-        onChange={(title) => onChange({ ...block, title })}
-      />
-      <SelectField
-        id={`block-${block.id}-variant`}
-        label="Layout"
-        value={block.variant}
-        options={[
-          { value: "compact", label: "Compact player" },
-          { value: "standard", label: "Standard player" },
-          { value: "widescreen", label: "Widescreen (16:9)" },
-        ]}
-        onChange={(variant) =>
-          onChange({ ...block, variant: variant as EmbedBlock["variant"] })
+            projects: [
+              ...projects,
+              {
+                id: nextId(),
+                project: buildHamProjectRef(HAM_PROJECT_CHOICES[0]?.slug ?? ""),
+              },
+            ],
+          })
         }
-      />
-      <div>
-        <label
-          htmlFor={`block-${block.id}-show-frame`}
-          className="flex min-h-11 items-center gap-3 border-2 border-ink bg-paper px-3 py-2 text-sm font-bold text-ink"
-        >
-          <input
-            id={`block-${block.id}-show-frame`}
-            type="checkbox"
-            checked={block.showFrame}
-            onChange={(event) =>
-              onChange({ ...block, showFrame: event.target.checked })
-            }
-            className="size-5 shrink-0"
-          />
-          Show HAM frame
-        </label>
-        <p className="mt-2 text-sm leading-relaxed text-muted">
-          Turn this off to show only the provider&apos;s embed.
-        </p>
-      </div>
-      <p className="text-sm leading-relaxed text-muted">
-        Embeds connect visitors to a third-party service. Use code from a
-        provider you trust.
-      </p>
+      >
+        Add project
+      </AddItemButton>
     </>
+  );
+}
+
+function AdditionalLinksFields({
+  block,
+  onChange,
+  nextId,
+}: {
+  block: AdditionalLinksBlock;
+  onChange: OnBlockChange;
+  nextId: MemberEditorIdGenerator;
+}) {
+  const { links } = block;
+  const update = (
+    linkId: string,
+    patch: Partial<AdditionalLinksBlock["links"][number]>,
+  ) =>
+    onChange({
+      ...block,
+      links: links.map((item) =>
+        item.id === linkId ? { ...item, ...patch } : item,
+      ),
+    });
+
+  return (
+    <>
+      <ul className="space-y-2">
+        {links.map((link, index) => (
+          <CollectionItem
+            key={link.id}
+            noun="link"
+            index={index}
+            count={links.length}
+            removeLabel={`Remove link ${index + 1} from additional links`}
+            onMove={(offset) =>
+              onChange({ ...block, links: moveItem(links, index, offset) })
+            }
+            onRemove={() =>
+              onChange({
+                ...block,
+                links: links.filter((item) => item.id !== link.id),
+              })
+            }
+          >
+            <TextField
+              id={`block-${block.id}-link-${link.id}-label`}
+              label="Label"
+              value={link.label}
+              maxLength={EDITOR_FIELD_LIMITS.linkLabel}
+              error={link.label.trim() === "" ? "Add a label." : undefined}
+              onChange={(label) => update(link.id, { label })}
+            />
+            <TextField
+              id={`block-${block.id}-link-${link.id}-url`}
+              label="Address"
+              type="url"
+              inputMode="url"
+              value={link.url}
+              maxLength={EDITOR_FIELD_LIMITS.url}
+              error={
+                isLikelyHttpsUrl(link.url)
+                  ? undefined
+                  : "Use a full https:// address."
+              }
+              onChange={(url) => update(link.id, { url })}
+            />
+            <TextField
+              id={`block-${block.id}-link-${link.id}-description`}
+              label="Description"
+              optional
+              value={link.description ?? ""}
+              maxLength={EDITOR_FIELD_LIMITS.linkDescription}
+              onChange={(description) =>
+                update(link.id, {
+                  description: description === "" ? null : description,
+                })
+              }
+            />
+          </CollectionItem>
+        ))}
+      </ul>
+      <AddItemButton
+        full={links.length >= EDITOR_FIELD_LIMITS.collectionItems}
+        label="Add another link to additional links"
+        onClick={() =>
+          onChange({
+            ...block,
+            links: [
+              ...links,
+              { id: nextId(), label: "", url: "", description: null },
+            ],
+          })
+        }
+      >
+        Add link
+      </AddItemButton>
+    </>
+  );
+}
+
+function FactsFields({
+  block,
+  onChange,
+  nextId,
+}: {
+  block: FactsBlock;
+  onChange: OnBlockChange;
+  nextId: MemberEditorIdGenerator;
+}) {
+  const { items } = block;
+  const update = (
+    itemId: string,
+    patch: Partial<FactsBlock["items"][number]>,
+  ) =>
+    onChange({
+      ...block,
+      items: items.map((item) =>
+        item.id === itemId ? { ...item, ...patch } : item,
+      ),
+    });
+
+  return (
+    <>
+      <ul className="space-y-2">
+        {items.map((item, index) => (
+          <CollectionItem
+            key={item.id}
+            noun="fact"
+            index={index}
+            count={items.length}
+            onMove={(offset) =>
+              onChange({ ...block, items: moveItem(items, index, offset) })
+            }
+            onRemove={() =>
+              onChange({
+                ...block,
+                items: items.filter((entry) => entry.id !== item.id),
+              })
+            }
+          >
+            <TextField
+              id={`block-${block.id}-item-${item.id}-label`}
+              label="Name"
+              value={item.label}
+              placeholder={FACT_EXAMPLES[index % FACT_EXAMPLES.length].label}
+              maxLength={EDITOR_FIELD_LIMITS.factLabel}
+              error={item.label.trim() === "" ? "Add a few words." : undefined}
+              onChange={(label) => update(item.id, { label })}
+            />
+            <TextField
+              id={`block-${block.id}-item-${item.id}-value`}
+              label="Detail"
+              optional
+              value={item.value ?? ""}
+              placeholder={FACT_EXAMPLES[index % FACT_EXAMPLES.length].value}
+              maxLength={EDITOR_FIELD_LIMITS.factValue}
+              onChange={(value) =>
+                update(item.id, { value: value === "" ? null : value })
+              }
+            />
+          </CollectionItem>
+        ))}
+      </ul>
+      <AddItemButton
+        full={items.length >= EDITOR_FIELD_LIMITS.collectionItems}
+        label="Add another fact"
+        onClick={() =>
+          onChange({
+            ...block,
+            items: [...items, { id: nextId(), label: "", value: null }],
+          })
+        }
+      >
+        Add fact
+      </AddItemButton>
+    </>
+  );
+}
+
+export const FACT_EXAMPLES = [
+  { label: "Playing right now", value: "The same puzzle game as last year" },
+  { label: "Favorite snack", value: "Salted mango" },
+  { label: "Best at", value: "Losing board games gracefully" },
+] as const;
+
+function PuffFields({
+  block,
+  onChange,
+}: {
+  block: PuffBlock;
+  onChange: OnBlockChange;
+}) {
+  return (
+    <TextAreaField
+      id={`block-${block.id}-text`}
+      label="What Puff says"
+      optional
+      rows={3}
+      value={block.text ?? ""}
+      maxLength={EDITOR_FIELD_LIMITS.puffText}
+      onChange={(text) => onChange({ ...block, text: text === "" ? null : text })}
+    />
   );
 }
 
@@ -296,21 +754,10 @@ function ImageBlockFields({
 }: {
   block: ImageBlock;
   assets: readonly EditorAsset[];
-  onChange: (block: MemberBlock) => void;
+  onChange: OnBlockChange;
 }) {
   return (
     <>
-      <VariantField
-        id={`block-${block.id}-variant`}
-        value={block.variant}
-        options={[
-          { value: "framed", label: "Framed" },
-          { value: "wide", label: "Wide" },
-        ]}
-        onChange={(variant) =>
-          onChange({ ...block, variant: variant as ImageBlock["variant"] })
-        }
-      />
       <ImageReferenceFields
         idPrefix={`block-${block.id}-image`}
         image={block.image}
@@ -340,442 +787,124 @@ function GalleryBlockFields({
   block: GalleryBlock;
   assets: readonly EditorAsset[];
   nextId: MemberEditorIdGenerator;
-  onChange: (block: MemberBlock) => void;
+  onChange: OnBlockChange;
 }) {
-  const [adding, setAdding] = useState(false);
-  const [newImage, setNewImage] = useState<ImageUseDraft>(() =>
-    emptyImageUseDraft(),
-  );
-  const [newCaption, setNewCaption] = useState("");
-  const newImageRef = buildReadyImageRef(newImage, assets);
-
-  function resetAddFlow(): void {
-    setAdding(false);
-    setNewImage(emptyImageUseDraft());
-    setNewCaption("");
-  }
+  const [adding, setAdding] = useState<{
+    image: ImageUseDraft;
+    caption: string;
+  } | null>(null);
+  const { items } = block;
+  const newImage = adding ? buildReadyImageRef(adding.image, assets) : null;
+  const update = (
+    itemId: string,
+    patch: Partial<GalleryBlock["items"][number]>,
+  ) =>
+    onChange({
+      ...block,
+      items: items.map((entry) =>
+        entry.id === itemId ? { ...entry, ...patch } : entry,
+      ),
+    });
 
   return (
     <>
-      <VariantField
-        id={`block-${block.id}-variant`}
-        value={block.variant}
-        options={[
-          { value: "grid", label: "Grid" },
-          { value: "strip", label: "Strip" },
-        ]}
-        onChange={(variant) =>
-          onChange({ ...block, variant: variant as GalleryBlock["variant"] })
-        }
-      />
-
-      <ul className="space-y-6">
-        {block.items.map((item, index) => (
-          <li key={item.id} className="border-2 border-ink bg-paper p-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <p className="text-xs font-bold tracking-[0.18em] text-muted uppercase">
-                Gallery image {index + 1}
-              </p>
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  className={EDITOR_CONTROL}
-                  disabled={index === 0}
-                  aria-label={`Move gallery image ${index + 1} up`}
-                  onClick={() =>
-                    onChange({ ...block, items: moveGalleryItem(block.items, index, -1) })
-                  }
-                >
-                  <span aria-hidden="true">&#8593;</span> Up
-                </button>
-                <button
-                  type="button"
-                  className={EDITOR_CONTROL}
-                  disabled={index === block.items.length - 1}
-                  aria-label={`Move gallery image ${index + 1} down`}
-                  onClick={() =>
-                    onChange({ ...block, items: moveGalleryItem(block.items, index, 1) })
-                  }
-                >
-                  <span aria-hidden="true">&#8595;</span> Down
-                </button>
-                <button
-                  type="button"
-                  className={EDITOR_CONTROL}
-                  disabled={block.items.length <= MIN_GALLERY_ITEMS}
-                  aria-label={`Remove gallery image ${index + 1}`}
-                  onClick={() =>
-                    onChange({
-                      ...block,
-                      items: block.items.filter((entry) => entry.id !== item.id),
-                    })
-                  }
-                >
-                  Remove
-                </button>
-              </div>
-            </div>
-            <div className="mt-4 space-y-5">
-              <ImageReferenceFields
-                idPrefix={`block-${block.id}-item-${item.id}`}
-                image={item.image}
-                assets={assets}
-                onChange={(image) =>
-                  onChange({
-                    ...block,
-                    items: block.items.map((entry) =>
-                      entry.id === item.id ? { ...entry, image } : entry,
-                    ),
-                  })
-                }
-              />
-              <TextField
-                id={`block-${block.id}-item-${item.id}-caption`}
-                label="Caption"
-                optional
-                value={item.caption ?? ""}
-                maxLength={MAX_CAPTION_CHARS}
-                onChange={(caption) =>
-                  onChange({
-                    ...block,
-                    items: block.items.map((entry) =>
-                      entry.id === item.id
-                        ? { ...entry, caption: caption === "" ? null : caption }
-                        : entry,
-                    ),
-                  })
-                }
-              />
-            </div>
-          </li>
+      <ul className="space-y-2">
+        {items.map((item, index) => (
+          <CollectionItem
+            key={item.id}
+            noun="gallery image"
+            index={index}
+            count={items.length}
+            minimum={MIN_GALLERY_ITEMS}
+            onMove={(offset) =>
+              onChange({ ...block, items: moveItem(items, index, offset) })
+            }
+            onRemove={() =>
+              onChange({
+                ...block,
+                items: items.filter((entry) => entry.id !== item.id),
+              })
+            }
+          >
+            <ImageReferenceFields
+              idPrefix={`block-${block.id}-item-${item.id}`}
+              image={item.image}
+              assets={assets}
+              onChange={(image) => update(item.id, { image })}
+            />
+            <TextField
+              id={`block-${block.id}-item-${item.id}-caption`}
+              label="Caption"
+              optional
+              value={item.caption ?? ""}
+              maxLength={MAX_CAPTION_CHARS}
+              onChange={(caption) =>
+                update(item.id, { caption: caption === "" ? null : caption })
+              }
+            />
+          </CollectionItem>
         ))}
       </ul>
 
       {adding ? (
-        <div className="border-2 border-dashed border-ink bg-paper p-4">
-          <p className="text-sm font-bold text-ink">Add gallery image</p>
-          <div className="mt-4 space-y-5">
+        <div className="border border-dashed border-ink/55 p-4">
+          <div className="space-y-5">
             <ImageDraftFields
               idPrefix={`block-${block.id}-new-gallery-image`}
-              draft={newImage}
+              draft={adding.image}
               assets={assets}
-              onChange={setNewImage}
+              onChange={(image) => setAdding({ ...adding, image })}
             />
             <TextField
               id={`block-${block.id}-new-gallery-caption`}
               label="Caption"
               optional
-              value={newCaption}
+              value={adding.caption}
               maxLength={MAX_CAPTION_CHARS}
-              onChange={setNewCaption}
+              onChange={(caption) => setAdding({ ...adding, caption })}
             />
           </div>
-          <div className="mt-5 flex flex-wrap gap-2">
+          <div className="mt-5 flex flex-wrap gap-3">
             <button
               type="button"
               className={EDITOR_PRIMARY_CONTROL}
-              disabled={!newImageRef}
+              disabled={!newImage}
               onClick={() => {
-                if (!newImageRef) return;
-                const caption = newCaption.trim();
+                if (!newImage) return;
+                const caption = adding.caption.trim();
                 onChange({
                   ...block,
                   items: [
-                    ...block.items,
+                    ...items,
                     {
                       id: nextId(),
-                      image: newImageRef,
+                      image: newImage,
                       caption: caption === "" ? null : caption,
                     },
                   ],
                 });
-                resetAddFlow();
+                setAdding(null);
               }}
             >
               Add to gallery
             </button>
-            <button type="button" className={EDITOR_CONTROL} onClick={resetAddFlow}>
+            <button
+              type="button"
+              className={EDITOR_CONTROL}
+              onClick={() => setAdding(null)}
+            >
               Cancel
             </button>
           </div>
         </div>
       ) : (
-        <button
-          type="button"
-          className={EDITOR_CONTROL}
-          disabled={block.items.length >= MAX_COLLECTION_ITEMS}
-          onClick={() => setAdding(true)}
+        <AddItemButton
+          full={items.length >= MAX_COLLECTION_ITEMS}
+          onClick={() => setAdding({ image: emptyImageUseDraft(), caption: "" })}
         >
           Add gallery image
-        </button>
+        </AddItemButton>
       )}
-    </>
-  );
-}
-
-function moveGalleryItem(
-  items: GalleryBlock["items"],
-  index: number,
-  offset: -1 | 1,
-): GalleryBlock["items"] {
-  const target = index + offset;
-  if (target < 0 || target >= items.length) return items;
-  const next = [...items];
-  [next[index], next[target]] = [next[target], next[index]];
-  return next;
-}
-
-function VariantField({
-  id,
-  value,
-  options,
-  onChange,
-}: {
-  id: string;
-  value: string;
-  options: ReadonlyArray<{ value: string; label: string }>;
-  onChange: (value: string) => void;
-}) {
-  return (
-    <SelectField
-      id={id}
-      label="Layout"
-      value={value}
-      options={options}
-      onChange={onChange}
-    />
-  );
-}
-
-function FeaturedProjectFields({
-  block,
-  assets,
-  onChange,
-}: {
-  block: FeaturedProjectBlock;
-  assets: readonly EditorAsset[];
-  onChange: (block: MemberBlock) => void;
-}) {
-  return (
-    <>
-      <VariantField
-        id={`block-${block.id}-variant`}
-        value={block.variant}
-        options={[
-          { value: "card", label: "Card" },
-          { value: "artwork-first", label: "Artwork first" },
-        ]}
-        onChange={(variant) =>
-          onChange({ ...block, variant: variant as FeaturedProjectBlock["variant"] })
-        }
-      />
-      <ProjectRefFields
-        idPrefix={`block-${block.id}-project`}
-        project={block.project}
-        assets={assets}
-        onChange={(project) => onChange({ ...block, project })}
-      />
-    </>
-  );
-}
-
-function ProjectListFields({
-  block,
-  assets,
-  onChange,
-  nextId,
-}: {
-  block: ProjectListBlock;
-  assets: readonly EditorAsset[];
-  onChange: (block: MemberBlock) => void;
-  nextId: MemberEditorIdGenerator;
-}) {
-  const canAdd = block.projects.length < EDITOR_FIELD_LIMITS.collectionItems;
-
-  return (
-    <>
-      <VariantField
-        id={`block-${block.id}-variant`}
-        value={block.variant}
-        options={[
-          { value: "stacked", label: "Stacked" },
-          { value: "compact", label: "Compact" },
-        ]}
-        onChange={(variant) =>
-          onChange({ ...block, variant: variant as ProjectListBlock["variant"] })
-        }
-      />
-
-      <ul className="space-y-6">
-        {block.projects.map((entry, index) => (
-          <li key={entry.id} className="border-2 border-ink bg-paper p-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <p className="text-xs font-bold tracking-[0.18em] text-muted uppercase">
-                Project {index + 1}
-              </p>
-              <button
-                type="button"
-                className={EDITOR_CONTROL}
-                disabled={block.projects.length <= 1}
-                aria-label={`Remove project ${index + 1} from project list`}
-                onClick={() =>
-                  onChange({
-                    ...block,
-                    projects: block.projects.filter((item) => item.id !== entry.id),
-                  })
-                }
-              >
-                Remove
-              </button>
-            </div>
-            <div className="mt-4">
-              <ProjectRefFields
-                idPrefix={`block-${block.id}-entry-${entry.id}`}
-                project={entry.project}
-                assets={assets}
-                onChange={(project) =>
-                  onChange({
-                    ...block,
-                    projects: block.projects.map((item) =>
-                      item.id === entry.id ? { ...item, project } : item,
-                    ),
-                  })
-                }
-              />
-            </div>
-          </li>
-        ))}
-      </ul>
-
-      <button
-        type="button"
-        className={EDITOR_CONTROL}
-        disabled={!canAdd}
-        aria-label="Add another project to project list"
-        onClick={() =>
-          onChange({
-            ...block,
-            projects: [
-              ...block.projects,
-              {
-                id: nextId(),
-                project: buildHamProjectRef(HAM_PROJECT_CHOICES[0]?.slug ?? ""),
-              },
-            ],
-          })
-        }
-      >
-        Add project
-      </button>
-    </>
-  );
-}
-
-function AdditionalLinksFields({
-  block,
-  onChange,
-  nextId,
-}: {
-  block: AdditionalLinksBlock;
-  onChange: (block: MemberBlock) => void;
-  nextId: MemberEditorIdGenerator;
-}) {
-  const canAdd = block.links.length < EDITOR_FIELD_LIMITS.collectionItems;
-
-  return (
-    <>
-      <VariantField
-        id={`block-${block.id}-variant`}
-        value={block.variant}
-        options={[
-          { value: "list", label: "List" },
-          { value: "buttons", label: "Buttons" },
-        ]}
-        onChange={(variant) =>
-          onChange({ ...block, variant: variant as AdditionalLinksBlock["variant"] })
-        }
-      />
-
-      <ul className="space-y-6">
-        {block.links.map((link, index) => (
-          <li key={link.id} className="border-2 border-ink bg-paper p-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <p className="text-xs font-bold tracking-[0.18em] text-muted uppercase">
-                Link {index + 1}
-              </p>
-              <button
-                type="button"
-                className={EDITOR_CONTROL}
-                disabled={block.links.length <= 1}
-                aria-label={`Remove link ${index + 1} from additional links`}
-                onClick={() =>
-                  onChange({
-                    ...block,
-                    links: block.links.filter((item) => item.id !== link.id),
-                  })
-                }
-              >
-                Remove
-              </button>
-            </div>
-            <div className="mt-4 space-y-5">
-              <TextField
-                id={`block-${block.id}-link-${link.id}-label`}
-                label="Label"
-                value={link.label}
-                maxLength={EDITOR_FIELD_LIMITS.linkLabel}
-                error={link.label.trim() === "" ? "Add a label." : undefined}
-                onChange={(label) => updateLink(block, link.id, { label }, onChange)}
-              />
-              <TextField
-                id={`block-${block.id}-link-${link.id}-url`}
-                label="Address"
-                type="url"
-                inputMode="url"
-                value={link.url}
-                maxLength={EDITOR_FIELD_LIMITS.url}
-                error={
-                  isLikelyHttpsUrl(link.url) ? undefined : "Use a full https:// address."
-                }
-                onChange={(url) => updateLink(block, link.id, { url }, onChange)}
-              />
-              <TextField
-                id={`block-${block.id}-link-${link.id}-description`}
-                label="Description"
-                optional
-                value={link.description ?? ""}
-                maxLength={EDITOR_FIELD_LIMITS.linkDescription}
-                onChange={(description) =>
-                  updateLink(
-                    block,
-                    link.id,
-                    { description: description === "" ? null : description },
-                    onChange,
-                  )
-                }
-              />
-            </div>
-          </li>
-        ))}
-      </ul>
-
-      <button
-        type="button"
-        className={EDITOR_CONTROL}
-        disabled={!canAdd}
-        aria-label="Add another link to additional links"
-        onClick={() =>
-          onChange({
-            ...block,
-            links: [
-              ...block.links,
-              { id: nextId(), label: "", url: "", description: null },
-            ],
-          })
-        }
-      >
-        Add link
-      </button>
     </>
   );
 }
@@ -785,40 +914,25 @@ function CalloutQuoteFields({
   onChange,
 }: {
   block: CalloutQuoteBlock;
-  onChange: (block: MemberBlock) => void;
+  onChange: OnBlockChange;
 }) {
+  const quoted = calloutTakesAttribution(block.variant);
+
   return (
     <>
-      <VariantField
-        id={`block-${block.id}-variant`}
-        value={block.variant}
-        options={[
-          { value: "note", label: "Note" },
-          { value: "quote", label: "Quote" },
-        ]}
-        onChange={(value) => {
-          const variant = value as CalloutQuoteBlock["variant"];
-          onChange({
-            ...block,
-            variant,
-            // A note carries no attribution, so switching clears it.
-            attribution: variant === "quote" ? block.attribution : null,
-          });
-        }}
-      />
       <TextAreaField
         id={`block-${block.id}-text`}
-        label={block.variant === "quote" ? "Quote" : "Note"}
+        label={quoted ? "Quote" : "Note"}
         rows={4}
         value={block.text}
         maxLength={EDITOR_FIELD_LIMITS.callout}
         error={block.text.trim() === "" ? "Add the text to show." : undefined}
         onChange={(text) => onChange({ ...block, text })}
       />
-      {block.variant === "quote" ? (
+      {quoted ? (
         <TextField
           id={`block-${block.id}-attribution`}
-          label="Attribution"
+          label="Who said it"
           optional
           value={block.attribution ?? ""}
           maxLength={EDITOR_FIELD_LIMITS.linkLabel}
@@ -831,16 +945,95 @@ function CalloutQuoteFields({
   );
 }
 
-function updateLink(
-  block: AdditionalLinksBlock,
-  linkId: string,
-  patch: Partial<AdditionalLinksBlock["links"][number]>,
-  onChange: (block: MemberBlock) => void,
-): void {
-  onChange({
-    ...block,
-    links: block.links.map((item) =>
-      item.id === linkId ? { ...item, ...patch } : item,
-    ),
-  });
+function EmbedFields({
+  block,
+  onChange,
+}: {
+  block: EmbedBlock;
+  onChange: OnBlockChange;
+}) {
+  return (
+    <>
+      <TextAreaField
+        id={`block-${block.id}-url`}
+        label="Link or embed code"
+        rows={4}
+        value={block.url}
+        maxLength={EDITOR_FIELD_LIMITS.embedInput}
+        hint="Paste another link or embed code to replace this one."
+        error={
+          parseEmbedInput(block.url)
+            ? undefined
+            : "Paste a full https:// link, or the embed code from Share."
+        }
+        onChange={(input) => {
+          const parsed = parseEmbedInput(input);
+          onChange({
+            ...block,
+            url: parsed?.url ?? input,
+            ...(parsed
+              ? {
+                  variant: parsed.variant,
+                  title: parsed.title
+                    ? parsed.title.slice(0, EDITOR_FIELD_LIMITS.embedTitle)
+                    : block.title,
+                }
+              : {}),
+          });
+        }}
+      />
+      <TextField
+        id={`block-${block.id}-title`}
+        label="Accessible title"
+        value={block.title}
+        maxLength={EDITOR_FIELD_LIMITS.embedTitle}
+        hint="Says what this is to people using a screen reader."
+        error={block.title.trim() === "" ? "Add a short title." : undefined}
+        onChange={(title) => onChange({ ...block, title })}
+      />
+      <CheckboxField
+        id={`block-${block.id}-show-frame`}
+        label="Show HAM frame"
+        checked={block.showFrame}
+        hint="Turn this off to show only the provider's embed."
+        onChange={(showFrame) => onChange({ ...block, showFrame })}
+      />
+      <EmbedNotice />
+    </>
+  );
+}
+
+export function EmbedNotice() {
+  return (
+    <p className={EDITOR_HINT}>
+      Embeds connect visitors to a third-party service. Use code from a provider
+      you trust.
+    </p>
+  );
+}
+
+function AddItemButton({
+  full,
+  label,
+  onClick,
+  children,
+}: {
+  full: boolean;
+  /** Only where the visible words need the context spelled out. */
+  label?: string;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      className={`${EDITOR_CONTROL} w-full`}
+      disabled={full}
+      aria-label={label}
+      onClick={onClick}
+    >
+      <PlusIcon />
+      {children}
+    </button>
+  );
 }

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 import { SiteFooter } from "@/components/site-footer";
+import { Squiggle } from "@/components/squiggle";
 
 export interface LegalSection {
   id: string;
@@ -9,8 +10,6 @@ export interface LegalSection {
 }
 
 interface LegalDocumentProps {
-  documentCode: string;
-  eyebrow: string;
   title: string;
   summary: string;
   lastUpdated: string;
@@ -21,13 +20,11 @@ interface LegalDocumentProps {
 /**
  * Shared long-form treatment for HAM's legal pages.
  *
- * The index card, numbered sections, hard rules, and offset shadow keep policy
- * copy inside the site's cut-and-paste visual system without sacrificing the
- * calm reading rhythm a long document needs.
+ * A long document needs calm more than character: big title, plain summary, a
+ * contents list that stays in reach on a wide screen, and one comfortable
+ * column of text. The numbers are how people refer to a clause.
  */
 export function LegalDocument({
-  documentCode,
-  eyebrow,
   title,
   summary,
   lastUpdated,
@@ -36,92 +33,66 @@ export function LegalDocument({
 }: LegalDocumentProps) {
   return (
     <>
-      <main className="mx-auto w-full max-w-5xl flex-1 px-5 pt-12 pb-24 sm:px-8 sm:pt-16">
-        <header className="relative overflow-hidden border-2 border-ink bg-surface px-6 py-8 shadow-[7px_7px_0_0_var(--color-ink)] sm:px-10 sm:py-11">
-          <p className="inline-flex -rotate-1 border-2 border-ink bg-paper px-3 py-1 text-[0.7rem] font-bold tracking-[0.18em] uppercase shadow-[3px_3px_0_0_var(--color-ink)] sm:text-xs">
-            {eyebrow}
-          </p>
-          <h1 className="font-display mt-7 max-w-3xl text-4xl leading-none sm:text-5xl md:text-6xl">
+      <main id="main" className="page-shell flex-1 pt-12 sm:pt-20">
+        <header className="grid items-end gap-x-16 gap-y-10 border-b-2 border-ink pb-12 sm:pb-16 lg:grid-cols-12">
+          <h1 className="font-display relative w-fit max-w-[9ch] text-hero lg:col-span-7">
             {title}
+            <Squiggle draw="once" />
           </h1>
-          <p className="mt-6 max-w-2xl text-lg leading-relaxed text-muted sm:text-xl">
-            {summary}
-          </p>
-          <p className="mt-7 text-xs font-bold tracking-[0.16em] text-muted uppercase">
-            Last updated{" "}
-            <time dateTime={lastUpdatedIso} className="text-ink">
-              {lastUpdated}
-            </time>
-          </p>
-
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 220 22"
-            className="absolute right-5 bottom-5 hidden h-6 w-48 -rotate-2 text-decorative-red sm:block"
-          >
-            <path
-              d="M3 14 C45 2 70 22 110 10 S180 5 217 15"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="5"
-              strokeLinecap="round"
-            />
-          </svg>
+          <div className="lg:col-span-5">
+            <p className="max-w-[46ch] text-lead text-muted">{summary}</p>
+            <p className="mt-5 text-muted">
+              Last updated{" "}
+              <time dateTime={lastUpdatedIso} className="font-bold text-ink">
+                {lastUpdated}
+              </time>
+            </p>
+          </div>
         </header>
 
-        <div className="mt-16 lg:grid lg:grid-cols-[14rem_minmax(0,1fr)] lg:items-start lg:gap-12">
-          <aside className="lg:sticky lg:top-8">
-            <nav
-              aria-label={`${title} contents`}
-              className="border-2 border-ink bg-paper p-5 shadow-[4px_4px_0_0_var(--color-ink)]"
-            >
-              <p className="border-b-2 border-ink pb-3 text-xs font-bold tracking-[0.18em] text-muted uppercase">
-                {documentCode}
-              </p>
-              <ol className="mt-4 space-y-3 text-sm leading-snug">
-                {sections.map((section, index) => (
-                  <li key={section.id} className="flex items-baseline gap-2.5">
+        <div className="mt-12 grid items-start gap-x-16 gap-y-14 sm:mt-16 lg:grid-cols-12">
+          <nav
+            aria-label={`${title} contents`}
+            className="lg:sticky lg:top-8 lg:col-span-4 lg:max-h-[calc(100svh-4rem)] lg:overflow-y-auto"
+          >
+            <ol className="grid gap-x-8 sm:grid-cols-2 lg:grid-cols-1">
+              {sections.map((section, index) => (
+                <li key={section.id}>
+                  <a
+                    href={`#${section.id}`}
+                    className="flex min-h-11 items-baseline gap-3 py-2 font-bold decoration-2 underline-offset-[0.3em] hover:text-interactive-blue hover:underline"
+                  >
                     <span
                       aria-hidden="true"
-                      className="font-display w-5 shrink-0 text-xs text-decorative-red"
+                      className="w-6 shrink-0 text-muted tabular-nums"
                     >
-                      {String(index + 1).padStart(2, "0")}
+                      {index + 1}
                     </span>
-                    <a
-                      href={`#${section.id}`}
-                      className="font-bold text-interactive-blue underline decoration-2 underline-offset-4"
-                    >
-                      {section.title}
-                    </a>
-                  </li>
-                ))}
-              </ol>
-            </nav>
-          </aside>
+                    {section.title}
+                  </a>
+                </li>
+              ))}
+            </ol>
+          </nav>
 
-          <article className="mt-14 border-t-2 border-ink pt-2 lg:mt-0 lg:border-t-0 lg:border-l-2 lg:pt-0 lg:pl-12">
+          <article className="max-w-[68ch] lg:col-span-8">
             {sections.map((section, index) => (
               <section
                 key={section.id}
                 id={section.id}
                 aria-labelledby={`${section.id}-heading`}
-                className="scroll-mt-8 border-b-2 border-dashed border-ink/35 py-10 first:pt-4 last:border-b-0 last:pb-0 lg:first:pt-0"
+                className="scroll-mt-8 pb-14 last:pb-0 sm:pb-20"
               >
-                <div className="flex items-baseline gap-4">
-                  <span
-                    aria-hidden="true"
-                    className="font-display text-lg text-decorative-red"
-                  >
-                    {String(index + 1).padStart(2, "0")}
+                <h2
+                  id={`${section.id}-heading`}
+                  className="font-display flex gap-4 text-heading"
+                >
+                  <span aria-hidden="true" className="text-decorative-red">
+                    {index + 1}
                   </span>
-                  <h2
-                    id={`${section.id}-heading`}
-                    className="font-display text-2xl leading-tight sm:text-3xl"
-                  >
-                    {section.title}
-                  </h2>
-                </div>
-                <div className="legal-copy mt-5 text-base leading-relaxed text-muted">
+                  {section.title}
+                </h2>
+                <div className="legal-copy mt-5 text-[1.0625rem] leading-relaxed text-muted">
                   {section.content}
                 </div>
               </section>

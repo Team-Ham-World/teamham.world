@@ -41,14 +41,14 @@ export function MemberSocialLinks({
   return (
     <nav aria-label={`${displayName}'s social links`}>
       <ul className="flex flex-wrap gap-3">
-        {activeLinks.map((platform, index) => (
+        {activeLinks.map((platform) => (
           <li key={platform.id}>
             <a
               href={platform.href}
               rel="noopener noreferrer"
               aria-label={`Visit ${displayName} on ${platform.label}`}
               title={platform.label}
-              className={`inline-flex size-11 items-center justify-center border-2 border-ink bg-surface text-ink shadow-[3px_3px_0_0_var(--color-ink)] transition-[transform,background-color,color,box-shadow] hover:-translate-y-0.5 hover:rotate-0 hover:bg-interactive-blue hover:text-paper active:translate-x-0.5 active:translate-y-0.5 active:shadow-none ${index % 2 === 0 ? "-rotate-2" : "rotate-1"}`}
+              className="btn size-11 p-0"
             >
               <SocialIcon platform={platform.id} />
             </a>

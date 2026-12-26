@@ -1,16 +1,18 @@
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
 import { AddBlockPanel } from "@/components/member-page-editor/add-block-panel";
 import {
-  DesktopMemberPageEditor,
-  EditorScreenRequirement,
   EditorInspectorEmptyState,
   MemberPageEditor,
 } from "@/components/member-page-editor/editor-shell";
 import { DESKTOP_EDITOR_MEDIA_QUERY } from "@/components/member-page-editor/use-editor-layout";
 import type { MemberEditorActions } from "@/components/member-page-editor/use-member-page-editor";
 import type { MemberPageDocumentV2 } from "@/lib/members/v2/document";
+import { MAX_BLOCKS } from "@/lib/members/v2/limits";
 import { resolveEnabledThemeAccent } from "@/lib/members/v2/themes";
 
 import {
@@ -64,7 +66,7 @@ function renderEditor(
   } = {},
 ) {
   return renderToStaticMarkup(
-    <DesktopMemberPageEditor
+    <MemberPageEditor
       slug="hamfriend"
       initialDocument={document}
       initialDraftRev={1}
@@ -79,47 +81,32 @@ function renderEditor(
 }
 
 describe("editor shell layout", () => {
-  it("fails closed before mounting the editor on an unconfirmed viewport", () => {
-    const html = renderToStaticMarkup(
-      <MemberPageEditor
-        slug="hamfriend"
-        initialDocument={minimalMemberPageDocument()}
-        initialDraftRev={1}
-        initialIsPublished={false}
-        initialModerationHold={false}
-        initialHasPublishedSnapshot={false}
-        theme={THEME}
-        assetMetadata={new Map()}
-        actions={ACTIONS}
-      />,
-    );
+  it("is there on every device, before a script has measured the window", () => {
+    const html = renderEditor(minimalMemberPageDocument());
 
-    expect(DESKTOP_EDITOR_MEDIA_QUERY).toBe(
-      "(min-width: 80rem) and (hover: hover) and (pointer: fine)",
-    );
-    expect(html).toContain('data-editor-unavailable="small-screen"');
-    expect(html).toContain("Make room to edit.");
-    // The compact band edits from 1024px with sheets, so this is the real
-    // floor; the notice says so and does not promise phone support.
-    expect(html).toContain("at least 1024 pixels wide");
-    expect(html).toContain("with a mouse or trackpad");
-    expect(html).toContain("Phones and tablets are not supported");
-    expect(html).toContain('href="/m/hamfriend"');
-    expect(html).not.toContain('data-editor-workspace="app-shell"');
-    expect(html).not.toContain('data-editor-canvas="true"');
-    expect(html).not.toContain('id="member-page-publish"');
+    // Editing used to need 64rem and a mouse. A finger on a narrow screen gets
+    // the same editor now, so nothing turns anybody away.
+    expect(html).toContain('data-editor-workspace="app-shell"');
+    expect(html).toContain('id="member-page-publish"');
+    expect(html).not.toContain("data-editor-unavailable");
+    expect(html).not.toMatch(/not supported|at least \d+ pixels|mouse or trackpad/u);
+
+    // The server cannot know the width, so it draws the side regions and the
+    // small-screen tool bar, and the style sheet shows the one that fits.
+    const rail = html.match(/<aside[^>]*data-editor-rail-region="true"[^>]*>/u)?.[0];
+    const inspector = html.match(/<aside[^>]*data-editor-inspector="true"[^>]*>/u)?.[0];
+    const toolBar = html.match(/<div[^>]*data-editor-tool-bar="true"[^>]*>/u)?.[0];
+    for (const region of [rail, inspector]) {
+      expect(region).toMatch(/class="hidden [^"]*\bxl:flex\b/u);
+    }
+    expect(toolBar).toMatch(/class="flex [^"]*\bxl:hidden\b/u);
   });
 
-  it("gives the small-screen notice an accessible escape to the public page", () => {
-    const html = renderToStaticMarkup(
-      <EditorScreenRequirement slug="hamfriend" />,
-    );
-
-    expect(html).toContain('aria-labelledby="editor-screen-requirement-title"');
-    expect(html).toContain('id="editor-screen-requirement-title"');
-    expect(html).toContain("Your page and saved draft are unchanged.");
-    expect(html).toContain("View your page");
-    expect(html).not.toContain("xl:hidden");
+  it("saves nothing while it is only being drawn", () => {
+    renderEditor(minimalMemberPageDocument());
+    for (const action of Object.values(ACTIONS)) {
+      expect(action).not.toHaveBeenCalled();
+    }
   });
 
   it("shows the page as it will look, with the frame and body fields beside it", () => {
@@ -170,28 +157,30 @@ describe("editor shell layout", () => {
     expect(html).not.toContain('data-theme-scope="page"');
   });
 
-  it("offers an Edit and Preview switch at every width", () => {
+  it("offers Edit, Design and Preview at every width", () => {
     const html = renderEditor(minimalMemberPageDocument());
     const modeButtons = html.match(
-      /<button id="member-page-mode-(?:edit|preview)"[^>]*>/g,
+      /<button id="member-page-mode-(?:edit|design|preview)"[^>]*>/g,
     );
 
-    expect(html).toContain(">Edit<");
-    expect(html).toContain(">Preview<");
-    // Both are real buttons in one group, so the state is announced.
+    for (const mode of ["Edit", "Design", "Preview"]) {
+      expect(html).toContain(`</svg>${mode}</button>`);
+    }
+    // All are real buttons in one group, so the state is announced.
     expect(html).toContain('role="group"');
-    expect(html).toMatch(/aria-pressed="(true|false)"/);
-    expect(modeButtons).toHaveLength(2);
+    expect(modeButtons).toHaveLength(3);
+    expect(
+      modeButtons?.filter((button) => button.includes('aria-pressed="true"')),
+    ).toEqual([expect.stringContaining('id="member-page-mode-edit"')]);
     // Preview used to exist only under the mobile mode bar, which left wide
     // screens with no way to see the page without editor chrome over it.
     expect(html).not.toContain('aria-label="Editor mode" class="xl:hidden"');
     for (const button of modeButtons ?? []) {
-      // State-driven variants avoid utility ordering turning either selected
-      // mode into light text on a light surface. The same readable inversion
-      // and selected hover treatment applies to Edit and Preview.
+      // State-driven variants avoid utility ordering turning the selected mode
+      // into light text on a light surface, hovered or not.
       expect(button).toContain("aria-pressed:bg-ink");
       expect(button).toContain("aria-pressed:text-paper");
-      expect(button).toContain("aria-pressed:hover:bg-interactive-blue");
+      expect(button).toContain("aria-pressed:hover:bg-ink");
       expect(button).toContain("focus-visible:outline-interactive-blue");
     }
   });
@@ -199,19 +188,21 @@ describe("editor shell layout", () => {
   it("lays the editor out as a three-region workbench, not a page section", () => {
     const html = renderEditor(minimalMemberPageDocument());
 
-    // A bar, a tool rail, the canvas, and the inspector. Each side region is
-    // its own scrolling pane from `xl` up, so nothing that matters scrolls
-    // away with a page that runs to dozens of screens.
-    expect(DESKTOP_EDITOR_MEDIA_QUERY).toBe(
-      "(min-width: 80rem) and (hover: hover) and (pointer: fine)",
-    );
-    expect(html).toContain('data-editor-workspace="app-shell"');
+    // A bar, a tool rail, the canvas, and the inspector. The window never
+    // scrolls as a whole, at any width: every region is its own pane, so
+    // nothing that matters leaves with a page that runs to dozens of screens.
+    expect(DESKTOP_EDITOR_MEDIA_QUERY).toBe("(min-width: 80rem)");
+    const shell = html.match(
+      /<section[^>]*data-editor-workspace="app-shell"[^>]*>/u,
+    )?.[0];
+    expect(shell).toContain("h-[calc(100dvh-var(--nav-height))]");
+    expect(shell).toContain("overflow-hidden");
+    const canvas = html.match(/<div[^>]*data-editor-canvas="true"[^>]*>/u)?.[0];
+    expect(canvas).toContain("overflow-y-auto");
+    expect(canvas).toContain("overscroll-contain");
     expect(html).toContain('data-editor-rail="true"');
     expect(html).toContain('data-editor-canvas="true"');
     expect(html).toContain('data-editor-inspector="true"');
-    expect(html).toContain("xl:h-[calc(100dvh-var(--nav-height))]");
-    expect(html).toContain("xl:overflow-hidden");
-    expect(html).toContain("xl:overflow-y-auto");
 
     // Reading order matches the visual order: tools, page, then fields.
     expect(html.indexOf('data-editor-rail="true"')).toBeLessThan(
@@ -246,8 +237,6 @@ describe("editor shell layout", () => {
   });
 
   it("takes the viewport back from the site header while editing", async () => {
-    const { readFile } = await import("node:fs/promises");
-    const path = await import("node:path");
     const css = await readFile(
       path.join(process.cwd(), "src/app/globals.css"),
       "utf8",
@@ -290,15 +279,23 @@ describe("editor accessibility", () => {
     expect(html).not.toContain('aria-live="assertive"');
   });
 
-  it("gives every control a comfortable touch target", () => {
+  it("gives every control a comfortable touch target", async () => {
     const html = renderEditor(canonicalMemberPageDocument());
 
-    // Buttons and inputs all carry the shared min-h-11 (44px) sizing.
+    // Every button is at least 44px tall, whichever of the shared shapes it
+    // has. `.btn` states its height in the site's own style sheet.
     const buttons = html.match(/<button[^>]*>/g) ?? [];
     expect(buttons.length).toBeGreaterThan(0);
     for (const button of buttons) {
-      expect(button, button).toMatch(/min-h-11/);
+      expect(button, button).toMatch(
+        /class="(?:[^"]* )?(?:min-h-1[1-9]|h-1[1-9]|size-1[1-9]|btn)(?: [^"]*)?"/u,
+      );
     }
+    const css = await readFile(
+      path.join(process.cwd(), "src/app/globals.css"),
+      "utf8",
+    );
+    expect(css).toMatch(/\n {2}\.btn \{[^}]*min-height: 2\.75rem;/u);
   });
 
   it("labels each block's controls with the block it acts on", () => {
@@ -364,10 +361,12 @@ describe("typed editor controls", () => {
 
     expect(html).toContain("Portrait");
     expect(html).toContain("Remove portrait from page");
-    expect(html).toContain("Only verified, ready images can be placed on the page");
+    // The portrait's picture is not in this library, and the form says so
+    // instead of quietly keeping a reference to it.
+    expect(html).toContain("This picture is no longer in your library.");
   });
 
-  it("offers only the block types that can be created today", () => {
+  it("offers every type of block there is", () => {
     // The add flow now opens in the inspector rather than sitting open at the
     // bottom of the canvas, so the menu is rendered on its own here.
     const html = renderToStaticMarkup(
@@ -375,29 +374,39 @@ describe("typed editor controls", () => {
         canAddBlock
         canAddFeaturedProject
         blockCount={0}
-        maxBlocks={12}
+        maxBlocks={MAX_BLOCKS}
         nextId={() => "id"}
         assets={[]}
         onAdd={() => undefined}
       />,
     );
 
-    expect(html).toContain("Add Featured project");
-    expect(html).toContain("Add Project list");
-    expect(html).toContain("Add Additional links");
-    expect(html).toContain("Add Callout or quote");
-    expect(html).toContain("Add Rich text");
-    expect(html).toContain("Add Image");
-    expect(html).toContain("Add Gallery");
-    expect(html).toContain("Add Embed");
+    for (const name of [
+      "Rich text",
+      "Featured project",
+      "Project list",
+      "Additional links",
+      "Image",
+      "Gallery",
+      "Callout or quote",
+      "Embed",
+      "Facts",
+      "Divider",
+      "Puff",
+    ]) {
+      expect(html).toContain(`aria-label="Add ${name}"`);
+    }
+    expect(html.match(/aria-label="Add [^"]+"/gu)).toHaveLength(11 + 1);
   });
 
   it("shows the ready-only asset library and its quota", () => {
     const html = renderEditor(minimalMemberPageDocument());
 
-    expect(html).toContain("Asset library");
-    expect(html).toContain("0 / 20 ready");
+    expect(html).toContain("Your pictures");
+    expect(html).toContain("0 of 20");
     expect(html).toContain("Upload an image");
-    expect(html).toContain("Refresh library");
+    expect(html).toContain(">Refresh</button>");
+    // Pictures say where they were taken unless somebody takes that out.
+    expect(html).toContain("is removed before they leave this device");
   });
 });

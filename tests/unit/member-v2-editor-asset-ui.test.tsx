@@ -7,6 +7,10 @@ import type { EditorAsset } from "@/components/member-page-editor/asset-api";
 import { BlockInspector } from "@/components/member-page-editor/block-inspector";
 import { CanvasBlock } from "@/components/member-page-editor/canvas-block";
 import { FrameInspector } from "@/components/member-page-editor/frame-inspector";
+import {
+  emptyImageUseDraft,
+  ImageDraftFields,
+} from "@/components/member-page-editor/image-fields";
 import type {
   FeaturedProjectBlock,
   GalleryBlock,
@@ -14,7 +18,7 @@ import type {
   MemberProjectRef,
   ProjectListBlock,
 } from "@/lib/members/v2/document";
-import { getEnabledMemberThemes } from "@/lib/members/v2/themes";
+import { MAX_BLOCKS } from "@/lib/members/v2/limits";
 
 const READY_ID = "550e8400-e29b-41d4-a716-446655440020";
 const READY_ID_2 = "550e8400-e29b-41d4-a716-446655440021";
@@ -72,19 +76,19 @@ describe("asset library UI", () => {
       />,
     );
 
-    expect(html).toContain("2 / 20 ready · 1 pending");
-    expect(html).toContain("Asset library loaded. 2 ready, 1 pending.");
-    expect(html).not.toContain("Loading the latest image states");
-    expect(html).toContain("Ready · verified");
-    expect(html).toContain("1200 × 800 · PNG");
-    expect(html).toContain("Pending");
+    expect(html).toContain("2 of 20, 1 pending");
+    expect(html).toContain("1200 × 800");
+    expect(html).toContain("Not checked yet");
     expect(html).toContain("Retry check");
-    expect(html).toContain("Refresh library");
-    expect(html).toContain("Delete stored image");
-    expect(html).toContain("Used in this draft");
+    expect(html).toContain(">Refresh</button>");
+    // Three bins in a row have to be told apart by name.
+    for (const number of [1, 2, 3]) {
+      expect(html).toContain(`aria-label="Delete stored image ${number}"`);
+    }
+    expect(html.match(/On your page/gu)).toHaveLength(1);
   });
 
-  it("stacks asset cards into the narrow tool rail", () => {
+  it("draws small copies, as many to a row as the panel has room for", () => {
     const html = renderToStaticMarkup(
       <AssetLibrary
         slug="hamfriend"
@@ -92,15 +96,12 @@ describe("asset library UI", () => {
         referencedAssetIds={new Set()}
         onAssetsChange={() => undefined}
         confirmDelete={() => true}
-        layout="rail"
       />,
     );
 
-    // The rail supplies the panel frame, so the library drops its own and
-    // pairs the thumbnails up rather than running one per row.
-    expect(html).toContain('data-asset-library-layout="rail"');
-    expect(html).toContain("grid-cols-2");
-    expect(html).not.toContain("shadow-[4px_4px_0_0_var(--color-ink)]");
+    expect(html).toContain(`/member-assets/${READY_ID}?w=320`);
+    // The same list stands in a 17rem rail and in a sheet as wide as a phone.
+    expect(html).toContain("repeat(auto-fill,minmax(7rem,1fr))");
   });
 });
 
@@ -124,39 +125,24 @@ describe("portrait, image, and gallery controls", () => {
     expect(html).toContain("Add portrait");
   });
 
-  it("offers only reviewed theme/accent IDs with labelled previews and 44px selects", () => {
-    for (const theme of getEnabledMemberThemes()) {
-      const accentId = theme.defaultAccentId;
-      const html = renderToStaticMarkup(
-        <FrameInspector
-          frame={{
-            displayName: "HAM Friend",
-            summary: null,
-            websiteUrl: null,
-            socialLinks: {},
-            portrait: null,
-            theme: { id: theme.id, accentId },
-          }}
-          assets={assets}
-          onChange={() => undefined}
-        />,
-      );
-
-      for (const enabledTheme of getEnabledMemberThemes()) {
-        expect(html).toContain(enabledTheme.label);
-      }
-      for (const accent of Object.values(theme.accents)) {
-        expect(html).toContain(accent.label);
-      }
-      expect(html).toContain('data-theme-preview="true"');
-      expect(html).toContain(`data-theme-id="${theme.id}"`);
-      expect(html).toContain(`data-accent-id="${accentId}"`);
-      expect(html).toContain("private draft until you publish");
-      expect(html).not.toContain('type="color"');
-      for (const select of html.match(/<select[^>]*>/gu) ?? []) {
-        expect(select).toContain("min-h-11");
-      }
-    }
+  it("says how the page looks is chosen elsewhere, and leads there", () => {
+    const html = renderToStaticMarkup(
+      <FrameInspector
+        frame={{
+          displayName: "HAM Friend",
+          summary: null,
+          websiteUrl: null,
+          socialLinks: {},
+          portrait: null,
+          theme: { id: "paper", accentId: "default" },
+        }}
+        assets={assets}
+        onChange={() => undefined}
+        onOpenDesign={() => undefined}
+      />,
+    );
+    expect(html).toContain("Open Design");
+    expect(html).not.toContain('name="frame-theme"');
   });
 
   it("renders ready-only image and gallery inspectors with optional captions", () => {
@@ -202,13 +188,30 @@ describe("portrait, image, and gallery controls", () => {
       />,
     );
 
-    expect(imageHtml).toContain("Alternative text");
+    expect(imageHtml).toContain("Describe the picture");
     expect(imageHtml).toContain("Caption");
     expect(imageHtml).not.toContain(PENDING_ID);
-    expect(galleryHtml).toContain("Gallery image 1");
-    expect(galleryHtml).toContain("Gallery image 2");
+    expect(galleryHtml).toContain(">gallery image 1</p>");
+    expect(galleryHtml).toContain(">gallery image 2</p>");
+    expect(galleryHtml).toContain("Move gallery image 1 down");
     expect(galleryHtml).toContain("Add gallery image");
     expect(galleryHtml).toMatch(/<button[^>]*disabled[^>]*aria-label="Remove gallery image 1"/);
+  });
+
+  it("shows the whole library, by picture, only where one is being chosen", () => {
+    const html = renderToStaticMarkup(
+      <ImageDraftFields
+        idPrefix="new-frame-portrait"
+        draft={emptyImageUseDraft()}
+        assets={assets}
+        onChange={() => undefined}
+      />,
+    );
+
+    expect(html).toContain(`id="new-frame-portrait-asset-${READY_ID}"`);
+    expect(html).toContain('aria-label="Image 1, 1200 × 800"');
+    expect(html).toContain(`/member-assets/${READY_ID_2}?w=320`);
+    expect(html).not.toContain(PENDING_ID);
   });
 
   it("makes image and gallery available in the add-block menu", () => {
@@ -217,7 +220,7 @@ describe("portrait, image, and gallery controls", () => {
         canAddBlock
         canAddFeaturedProject
         blockCount={0}
-        maxBlocks={12}
+        maxBlocks={MAX_BLOCKS}
         nextId={nextId}
         assets={assets}
         onAdd={() => undefined}
@@ -275,10 +278,10 @@ describe("external project artwork controls", () => {
 
     expect(addHtml).toContain("Project artwork");
     expect(addHtml).toContain("Add project artwork");
-    expect(editHtml).toContain("Stored image");
-    expect(editHtml).toContain("Alternative text");
+    expect(editHtml).toContain(`/member-assets/${READY_ID}?w=320`);
+    expect(editHtml).toContain("Change picture");
+    expect(editHtml).toContain("Describe the picture");
     expect(editHtml).toContain("Remove project artwork");
-    expect(editHtml).toContain(READY_ID_2);
     expect(editHtml).not.toContain(PENDING_ID);
     expect(editHtml).not.toMatch(/project artwork (url|object key|data url)/iu);
 
@@ -332,9 +335,9 @@ describe("external project artwork controls", () => {
       />,
     );
 
-    expect(html).toContain("come from HAM&#x27;s project catalog");
+    expect(html).toContain("HAM&#x27;s project catalog keeps these up to date");
     expect(html).not.toContain("Project artwork");
-    expect(html).not.toContain("Stored image");
+    expect(html).not.toContain("Change picture");
   });
 
   it("updates the live canvas through the existing public project renderer", () => {

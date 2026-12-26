@@ -96,6 +96,11 @@ External showcase artwork can use an HTTPS image URL or a discovered Open Graph
 image. Unknown and unpublished pages share the branded 404 for anyone other than
 the assigned owner.
 
+Owners dress their page from a closed set of reviewed looks: papers and accents,
+header layouts, name, portrait and card styles, patterns, stickers, and blocks.
+[`MEMBER_PAGE_LOOKS_SPEC.md`](docs/website/plans/MEMBER_PAGE_LOOKS_SPEC.md)
+describes them, including what to watch for when a release is rolled back.
+
 When `AUTH_MODE=disabled`, database-backed member reads return an empty public
 preview and the protected/member discovery routes expose no member content.
 The complete specification and implementation notes live in
@@ -171,14 +176,26 @@ exception without accepting other external hosts or paths. This hostname is not
 part of HAM's member-subdomain delegation system. Registration remains an owner
 operation, with only a hashed secret stored in HAM.
 
+## The cover and Puff
+
+The homepage opens with a cover made from HAM's own drawn wordmark, in
+`src/components/home-cover.tsx`. Its stylesheet holds both of its shapes: one for
+upright windows and one, measured in a single unit, for wide ones.
+`ham-writing.tsx` writes the wordmark as the page opens. It uncovers the real
+drawing stroke by stroke, so it needs new strokes if the wordmark ever changes.
+
+Puff, the mascot, is code rather than artwork. `src/lib/puff/model.ts` holds her
+anatomy, `draw.ts` puts her on paper, `poses.ts` names the poses, and `motion.ts`
+moves her. Ten quick pokes are one too many: `burst.ts` says what happens then and
+`pieces.ts` draws it. The same drawing makes the live mascot, the game sprites, and
+the still pictures that are built at `/puff/<pose>.svg`; show one with `PuffPrint`.
+After a change to her, `npx tsx scripts/puff-desk.ts <file.html>` redraws her
+reference sheet for the brand documents.
+
+`src/app/opengraph-image.png`, the picture in link previews, is a screenshot of the
+cover at 1200 × 630 without its header and buttons. Retake it when the cover changes.
+
 ## Note
 
-Content and design are governed privately. Two production assets are still
-outstanding and are tracked as acceptance gates:
-
-- **Fonts**: Bagel Fat One and Atkinson Hyperlegible are not yet self-hosted;
-  the site currently renders with the approved fallback stacks. See
-  [`src/app/fonts/README.md`](src/app/fonts/README.md).
-- **Wordmark**: the canonical physical cut-and-scan wordmark, favicon, and
-  OpenGraph image are not yet produced. The hero shows a plainly labeled text
-  placeholder in the meantime.
+Content and design are governed privately. The fonts are self-hosted; see
+[`src/app/fonts/README.md`](src/app/fonts/README.md).

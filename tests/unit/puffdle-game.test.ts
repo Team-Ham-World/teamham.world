@@ -5,7 +5,6 @@ import { describe, expect, it, vi } from "vitest";
 import PuffdlePage from "@/app/puffcade/puffdle/page";
 import { PuffdleGame } from "@/components/puffdle/puffdle-game";
 import { PuffdleMascot } from "@/components/puffdle/puffdle-mascot";
-import { renderPuff } from "@/lib/puff/render";
 import {
   calculatePuffdlePoints,
   createDefaultStats,
@@ -151,19 +150,6 @@ describe("Puffdle game evaluation and mechanics", () => {
     expect(shareText).toContain("https://teamham.world/puffcade/puffdle");
   });
 
-  it("renders mascot ASCII frames correctly", () => {
-    const frame = renderPuff(
-      36,
-      26,
-      0.6 / 0.74,
-      { time: 1.2, bob: 0, squash: 0, blink: 1, gazeX: -0.04, gazeY: 0.02 },
-      { yaw: -0.22, pitch: 0.04 },
-    );
-    expect(frame.ink.split("\n")).toHaveLength(26);
-    expect(frame.accent.split("\n")).toHaveLength(26);
-    expect(frame.ink.length).toBeGreaterThan(500);
-  });
-
   it("renders PuffdlePage without duplicate SiteNav header", async () => {
     const html = renderToStaticMarkup(await PuffdlePage());
     // PuffdlePage should not render its own SiteNav because RootLayout renders it globally
@@ -173,7 +159,7 @@ describe("Puffdle game evaluation and mechanics", () => {
     expect(html).toContain("PUFFDLE UNLIMITED");
   });
 
-  it("renders PuffdleGame with upgraded tactile board and live ASCII mascot companion", () => {
+  it("renders PuffdleGame with upgraded tactile board and live mascot companion", () => {
     const html = renderToStaticMarkup(React.createElement(PuffdleGame));
     expect(html).toContain('aria-label="Wordle guess board"');
     expect(html).toContain('aria-label="Virtual keyboard"');
@@ -185,7 +171,7 @@ describe("Puffdle game evaluation and mechanics", () => {
     expect(html).toContain("RANKS");
   });
 
-  it("renders PuffdleMascot with stacked ink and accent character layers", () => {
+  it("renders PuffdleMascot with a stage for Puff and her readout", () => {
     const state = createInitialPuffdleState("SPEED", "daily", 1);
     const stats = createDefaultStats();
     const html = renderToStaticMarkup(
@@ -195,8 +181,8 @@ describe("Puffdle game evaluation and mechanics", () => {
         isShaking: false,
       }),
     );
-    expect(html).toContain("asciiLayerInk");
-    expect(html).toContain("asciiLayerAccent");
+    expect(html).toContain('aria-label="Puff. Click or press Enter to poke."');
+    expect(html).toMatch(/<canvas[^>]*mascotCanvas/);
     expect(html).toContain("PUFF SAYS:");
     expect(html).toContain("SOLVED");
     expect(html).toContain("STREAK");

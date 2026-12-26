@@ -10,9 +10,11 @@ import { parseMemberPageDocumentV2 } from "@/lib/members/v2/validation";
 export type LegacyRepresentabilityReason =
   | "portrait-present"
   | "theme-not-legacy-default"
+  | "look-customized"
   | "blocks-count"
   | "block-kind"
   | "block-variant"
+  | "block-heading"
   | "artwork-decorative";
 
 export type LegacyRepresentabilityPath = readonly (string | number)[];
@@ -71,6 +73,9 @@ function assessBlock(
   if (block.variant !== "card") {
     return unrepresentable("block-variant", ["blocks", 0, "variant"]);
   }
+  if (block.heading !== undefined) {
+    return unrepresentable("block-heading", ["blocks", 0, "heading"]);
+  }
   if (
     block.project.kind === "external" &&
     block.project.artwork !== undefined &&
@@ -115,6 +120,11 @@ export function assessLegacyRepresentability(
     doc.frame.theme.accentId !== PAPER_DEFAULT_ACCENT_ID
   ) {
     return unrepresentable("theme-not-legacy-default", ["frame", "theme"]);
+  }
+  for (const key of ["tag", "cover", "look"] as const) {
+    if (doc.frame[key] !== undefined) {
+      return unrepresentable("look-customized", ["frame", key]);
+    }
   }
   if (doc.blocks.length > 1) {
     return unrepresentable("blocks-count", ["blocks"]);

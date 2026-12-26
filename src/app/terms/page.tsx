@@ -295,8 +295,6 @@ const sections: LegalSection[] = [
 export default function TermsPage() {
   return (
     <LegalDocument
-      documentCode="HAM / TERMS"
-      eyebrow="The house rules"
       title="Terms of Service"
       summary="Make things, respect people, and do not make the small amount of infrastructure we have regret meeting you."
       lastUpdated={LAST_UPDATED}

@@ -1,6 +1,7 @@
 # Members Directory Experience Specification
 
 **Document Status**: IMPLEMENTED IN CODE / NOT YET DEPLOYED
+**Last Updated**: 2026-12-25
 **Route**: `teamham.world/members`
 **Scope**: The public page for discovering published HAM members and opening their pages at `/m/<slug>`.
 
@@ -12,9 +13,9 @@ The experience must remain a directory first. Motion and visual variation suppor
 
 ## 2. Experience concept: the living scrapbook
 
-Published members appear as paper cards arranged in a loose collage over the existing paper background. The underlying structure remains a normal semantic list and responsive grid. Controlled rotation, tape marks, stamps, underlines, and offset shadows create the scrapbook effect without using a canvas or absolute-positioned hit targets.
+Published members appear as paper cards over the existing paper background, each in the colors of its own page. The underlying structure remains a normal semantic list and responsive grid. Portraits, pen strokes under the names, and offset shadows create the scrapbook effect without using a canvas or absolute-positioned hit targets.
 
-Each card receives a deterministic visual signature derived from its slug. The signature may select from approved tilt, tape, stamp, and accent treatments, and repeats as a small motif on `/m/<slug>`. It must not imply rank, role, activity, or personality.
+Each card wears the reviewed colors of the page it leads to and shows that page's portrait, or the first letter of the name when there is none. A card must not imply rank, role, or activity.
 
 Use the existing HAM design system only:
 
@@ -35,7 +36,7 @@ The homepage “Who” section becomes a compact preview that links to `/members
 ## 4. Motion and interaction
 
 - On first reveal, cards settle into place with a short opacity-and-transform entrance. Stagger only the first visible group so the full directory is usable within 400 ms.
-- Hover, keyboard focus, and press lift the selected card, straighten its tilt slightly, and shift its shadow over 150–250 ms.
+- Hover, keyboard focus, and press lift the selected card and shift its shadow over 150–250 ms.
 - Selecting a card may use a shared visual transition into `/m/<slug>` when supported. Navigation must begin immediately and cannot wait for animation completion.
 - Search results crossfade or settle into their new grid positions without animating width, height, `top`, or `left`.
 - Do not use infinite decorative motion, scroll-jacking, parallax, autoplay audio, or gesture-only navigation.
@@ -56,14 +57,14 @@ With `prefers-reduced-motion: reduce`, cards render in their final positions, fi
 
 ## 6. Data and states
 
-- Render only published member-page DTOs: `slug`, `displayName`, and optional `blurb`.
+- Render only published member-page DTOs: `slug`, `displayName`, optional `blurb`, `palette` (the reviewed colors of the page's theme and accent), and `portraitAssetId`.
 - Never expose account IDs, Discord IDs, roles, ownership, or administrative fields.
 - Use stable ordering from the member-page system; visual variation must not reorder members.
 - Reserve card space before enhancement so loading and animation do not cause cumulative layout shift.
 - If no pages are published, omit the homepage link and return the branded not-found experience for `/members` rather than displaying placeholder members.
 - If directory data cannot be loaded, show a concise retry state while leaving the site navigation usable.
 
-Personalization on `/m/<slug>` continues to come from the member-owned content defined in the member-page specification. This directory does not add arbitrary themes, custom code, or per-member layouts.
+Personalization on `/m/<slug>` continues to come from the member-owned content defined in the member-page specification. This directory shows a page's colors and portrait, but adds no arbitrary themes, custom code, or per-member layouts.
 
 ## 7. Acceptance criteria
 
@@ -81,12 +82,13 @@ Personalization on `/m/<slug>` continues to come from the member-owned content d
 
 - Public membership applications or Discord invitations.
 - Rankings, online status, activity feeds, likes, or featured-member ordering.
-- Member photos, file uploads, freeform themes, or user-authored CSS/JavaScript.
+- File uploads, freeform themes, or user-authored CSS/JavaScript.
 - Dragging cards as the only way to browse.
 - Editing member content from `/members`; editing remains on the owner's `/m/<slug>` page.
 
 ## Related documents
 
+- [Member page looks](MEMBER_PAGE_LOOKS_SPEC.md)
 - [Member page self-service specification](MEMBER_PAGES_SPEC.md)
 - [Member page implementation plan](MEMBER_PAGES_IMPLEMENTATION.md)
 - [Brand guidelines](../../BRAND.md)

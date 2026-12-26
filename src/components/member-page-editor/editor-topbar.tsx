@@ -1,22 +1,29 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
 
+import { WarningIcon } from "@/components/icons";
 import { memberPath } from "@/lib/site";
 
 import { AUTOSAVE_INVALID_MESSAGE } from "./autosave-controller";
+import { EDITOR_CONTROL, EDITOR_PRIMARY_CONTROL } from "./editor-controls";
 import {
-  EDITOR_PRIMARY_CONTROL,
-  EDITOR_QUIET_CONTROL,
-} from "./editor-controls";
-import { ArrowLeftIcon } from "./editor-icons";
+  ArrowLeftIcon,
+  BrushIcon,
+  EyeIcon,
+  MoreIcon,
+  PencilIcon,
+} from "./editor-icons";
 import type { useMemberPageEditor } from "./use-member-page-editor";
 
 export const PUBLISH_CONTROL_ID = "member-page-publish";
 export const MODE_EDIT_CONTROL_ID = "member-page-mode-edit";
+export const MODE_DESIGN_CONTROL_ID = "member-page-mode-design";
 export const MODE_PREVIEW_CONTROL_ID = "member-page-mode-preview";
 
-export type EditorMode = "edit" | "preview";
+/** What it says, how it looks, and what everybody else gets to see. */
+export type EditorMode = "edit" | "design" | "preview";
 
 type Editor = ReturnType<typeof useMemberPageEditor>;
 
@@ -43,19 +50,31 @@ export function discardLocalVersionAndReload(
   target.reload();
 }
 
-const MODE_CONTROL = `${EDITOR_QUIET_CONTROL} border-0 px-3 aria-pressed:bg-ink aria-pressed:text-paper aria-pressed:hover:bg-interactive-blue aria-pressed:hover:text-paper`;
-
-/** Rarely used next to Publish, so it gives up width first on small screens. */
-const SECONDARY_CONTROL = `${EDITOR_QUIET_CONTROL} px-2 text-xs sm:px-3 sm:text-sm`;
+const MODES: ReadonlyArray<{
+  mode: EditorMode;
+  id: string;
+  label: string;
+  Icon: typeof PencilIcon;
+}> = [
+  { mode: "edit", id: MODE_EDIT_CONTROL_ID, label: "Edit", Icon: PencilIcon },
+  {
+    mode: "design",
+    id: MODE_DESIGN_CONTROL_ID,
+    label: "Design",
+    Icon: BrushIcon,
+  },
+  {
+    mode: "preview",
+    id: MODE_PREVIEW_CONTROL_ID,
+    label: "Preview",
+    Icon: EyeIcon,
+  },
+];
 
 /**
- * The editor's one persistent bar.
- *
- * Save state, the way out, the Edit/Preview switch, and publication all live
- * here and stay put while the canvas scrolls. Previously the save state and
- * Publish sat in a block at the top of the document, which scrolled away after
- * the first screen of a page that runs to dozens of them, and the Preview
- * switch existed only on narrow screens.
+ * The editor's one persistent bar: the way out, what is saved, which of the
+ * three modes is on, and publishing. On a phone the modes take a row of their
+ * own underneath, full width, where a thumb reaches them.
  */
 export function EditorTopBar({
   slug,
@@ -82,27 +101,24 @@ export function EditorTopBar({
     editor.busy !== null;
 
   return (
-    <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 border-b-2 border-ink bg-surface px-3 py-2 sm:gap-x-4 sm:px-5">
+    <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-2 border-b-2 border-ink bg-surface px-3 py-2 min-[22rem]:gap-x-3 xl:px-4">
       <Link
         href={memberPath(slug)}
         aria-label="Done editing"
-        className={`${EDITOR_QUIET_CONTROL} shrink-0 px-2 sm:px-3`}
+        className={`${EDITOR_CONTROL} shrink-0`}
       >
         <ArrowLeftIcon />
-        <span className="hidden sm:inline">Done editing</span>
+        <span className="max-xl:hidden">Done editing</span>
       </Link>
 
-      <div className="flex min-w-0 items-center gap-2">
-        {/*
-          * The slug is orientation, not state. On a phone it is the first
-          * thing to go: an owner can only ever edit their own page, and the
-          * row it frees keeps Publish beside the Edit/Preview switch.
-          */}
-        <span className="hidden truncate text-sm font-bold text-ink sm:inline">
+      <div className="flex min-w-0 flex-1 items-center gap-2 min-[22rem]:gap-2.5">
+        <span className="truncate text-sm font-bold text-ink max-xl:hidden">
           /m/{slug}
         </span>
         <StateChip
-          tone={editor.moderationHold ? "warn" : editor.isPublished ? "live" : "quiet"}
+          tone={
+            editor.moderationHold ? "warn" : editor.isPublished ? "live" : "quiet"
+          }
         >
           {editor.moderationHold
             ? "On hold"
@@ -120,85 +136,75 @@ export function EditorTopBar({
             ? "This page is live."
             : "This page is private to you."}
         </span>
+        <p
+          aria-live="polite"
+          aria-atomic="true"
+          role="status"
+          data-autosave-state={status.state}
+          className="min-w-0 truncate text-sm text-muted"
+        >
+          {status.statusText}
+        </p>
       </div>
 
-      <p
-        aria-live="polite"
-        aria-atomic="true"
-        role="status"
-        data-autosave-state={status.state}
-        className="min-w-0 truncate text-xs font-bold text-ink sm:text-sm"
+      <div
+        role="group"
+        aria-label="Editor mode"
+        className="flex border border-ink max-md:order-last max-md:w-full"
       >
-        {status.statusText}
-      </p>
+        {MODES.map(({ mode: value, id, label, Icon }) => (
+          <button
+            id={id}
+            key={value}
+            type="button"
+            aria-pressed={mode === value}
+            className="flex min-h-11 flex-1 items-center justify-center gap-2 px-4 text-sm font-bold text-ink transition-colors hover:bg-paper focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-interactive-blue aria-pressed:bg-ink aria-pressed:hover:bg-ink aria-pressed:text-paper"
+            onClick={() => onModeChange(value)}
+          >
+            <Icon />
+            {label}
+          </button>
+        ))}
+      </div>
 
-      {/*
-        * On a phone the action group dissolves into the bar itself, so the
-        * controls pack across the available rows instead of reserving a block
-        * wide enough to push Publish onto a line of its own.
-        */}
-      <div className="contents sm:ml-auto sm:flex sm:flex-wrap sm:items-center sm:justify-end sm:gap-2">
-        <div
-          role="group"
-          aria-label="Editor mode"
-          className="flex shrink-0 border border-ink/45"
-        >
-          {(["edit", "preview"] as const).map((value) => (
-            <button
-              id={value === "edit" ? MODE_EDIT_CONTROL_ID : MODE_PREVIEW_CONTROL_ID}
-              key={value}
-              type="button"
-              aria-pressed={mode === value}
-              className={MODE_CONTROL}
-              onClick={() => onModeChange(value)}
-            >
-              {value === "edit" ? "Edit" : "Preview"}
-            </button>
-          ))}
-        </div>
-
+      <div className="flex shrink-0 items-center justify-end gap-2 xl:flex-1">
         {status.canRetry ? (
           <button
             type="button"
-            className={SECONDARY_CONTROL}
+            className={EDITOR_CONTROL}
             onClick={() => editor.retrySave()}
           >
             Retry save
           </button>
         ) : null}
-        {status.state === "conflict" ? (
-          <button
-            type="button"
-            className={SECONDARY_CONTROL}
-            onClick={() => discardLocalVersionAndReload()}
-          >
-            Discard this local version and reload
-          </button>
-        ) : null}
-        {editor.hasPublishedSnapshot ? (
-          <button
-            type="button"
-            className={SECONDARY_CONTROL}
-            disabled={editor.busy !== null}
-            onClick={onReset}
-          >
-            {editor.busy === "reset" ? "Resetting…" : "Reset to live"}
-          </button>
-        ) : null}
-        {editor.isPublished ? (
-          <button
-            type="button"
-            className={SECONDARY_CONTROL}
-            disabled={editor.busy !== null}
-            onClick={() => void editor.unpublish()}
-          >
-            Unpublish
-          </button>
+        {editor.hasPublishedSnapshot || editor.isPublished ? (
+          <MoreActions>
+            {editor.hasPublishedSnapshot ? (
+              <button
+                type="button"
+                className={EDITOR_CONTROL}
+                disabled={editor.busy !== null}
+                onClick={onReset}
+              >
+                {editor.busy === "reset" ? "Resetting…" : "Reset to live"}
+              </button>
+            ) : null}
+            {editor.isPublished ? (
+              <button
+                type="button"
+                className={EDITOR_CONTROL}
+                disabled={editor.busy !== null}
+                onClick={() => void editor.unpublish()}
+              >
+                Unpublish
+              </button>
+            ) : null}
+          </MoreActions>
         ) : null}
         <button
           id={PUBLISH_CONTROL_ID}
           type="button"
-          className={`${EDITOR_PRIMARY_CONTROL} px-3 py-2 text-xs sm:px-4 sm:text-sm`}
+          className={EDITOR_PRIMARY_CONTROL}
           disabled={publishBlocked}
           aria-describedby={
             publishErrors.length > 0 ? "publish-error-summary" : undefined
@@ -212,6 +218,53 @@ export function EditorTopBar({
   );
 }
 
+/**
+ * Two things one rarely wants, out of the way of the one that matters. Where
+ * the bar has room for them they simply stand in it.
+ */
+function MoreActions({ children }: { children: React.ReactNode }) {
+  const rootRef = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    const closeOutside = (event: PointerEvent) => {
+      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", closeOutside);
+    return () => document.removeEventListener("pointerdown", closeOutside);
+  }, [open]);
+
+  return (
+    <div
+      ref={rootRef}
+      className="relative"
+      onKeyDown={(event) => {
+        if (event.key !== "Escape" || !open) return;
+        event.stopPropagation();
+        setOpen(false);
+        rootRef.current?.querySelector("button")?.focus();
+      }}
+    >
+      <button
+        type="button"
+        aria-label="More actions"
+        aria-expanded={open}
+        className={`${EDITOR_CONTROL} xl:hidden`}
+        onClick={() => setOpen(!open)}
+      >
+        <MoreIcon />
+      </button>
+      <div
+        className={`${open ? "flex" : "hidden"} absolute top-full right-0 z-40 mt-2 w-max flex-col gap-2 border-2 border-ink bg-surface p-2 shadow-[4px_4px_0_0_var(--color-ink)] xl:static xl:mt-0 xl:flex xl:flex-row xl:border-0 xl:bg-transparent xl:p-0 xl:shadow-none`}
+        onClick={() => setOpen(false)}
+      >
+        {children}
+      </div>
+    </div>
+  );
+}
+
 function StateChip({
   tone,
   children,
@@ -219,16 +272,15 @@ function StateChip({
   tone: "live" | "quiet" | "warn";
   children: React.ReactNode;
 }) {
-  const skin =
-    tone === "live"
-      ? "border-ink bg-ink text-paper"
-      : tone === "warn"
-        ? "border-decorative-red bg-paper text-ink"
-        : "border-ink/45 bg-paper text-muted";
+  const skin = {
+    live: "border-ink bg-ink text-paper",
+    quiet: "border-ink/45 bg-paper text-ink",
+    warn: "border-decorative-red bg-paper text-ink",
+  }[tone];
   return (
     <span
       aria-hidden="true"
-      className={`shrink-0 border px-2 py-0.5 text-[0.6rem] font-bold tracking-[0.14em] uppercase ${skin}`}
+      className={`shrink-0 border px-2 py-0.5 text-xs font-bold ${skin}`}
     >
       {children}
     </span>
@@ -238,9 +290,8 @@ function StateChip({
 /**
  * Everything the owner must read before publishing, in one strip.
  *
- * These messages used to be stacked inside the publication block. Pinned
- * directly under the bar they stay visible for as long as they apply, and the
- * bar itself never changes height as they come and go.
+ * Pinned under the bar, so it stays in sight for as long as it applies while
+ * the bar itself never changes height.
  */
 export function EditorNoticeStrip({
   editor,
@@ -261,32 +312,26 @@ export function EditorNoticeStrip({
   if (!hasNotice) return null;
 
   return (
-    <div className="min-w-0 space-y-2 border-b-2 border-ink bg-paper px-4 py-3 sm:px-5">
+    <div className="max-h-[40dvh] min-w-0 divide-y divide-ink/25 overflow-y-auto border-b-2 border-ink bg-paper px-4 text-sm text-ink">
       {publishErrors.length > 0 ? (
-        <section
+        <Notice
           id="publish-error-summary"
-          aria-labelledby="publish-error-heading"
-          className="border-2 border-decorative-red bg-surface p-3"
+          titleId="publish-error-heading"
+          title="Fix this before publishing"
         >
-          <h3
-            id="publish-error-heading"
-            className="flex items-center gap-2 text-sm font-bold"
-          >
-            <span aria-hidden="true">&#9888;</span> Fix this before publishing
-          </h3>
-          <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-ink">
+          <ul className="list-disc space-y-1 pl-5">
             {publishErrors.map((message) => (
               <li key={message}>{message}</li>
             ))}
           </ul>
           <button
             type="button"
-            className={`${EDITOR_QUIET_CONTROL} mt-3`}
+            className={`${EDITOR_CONTROL} mt-3`}
             onClick={onFocusFirstError}
           >
             Go to first problem
           </button>
-        </section>
+        </Notice>
       ) : null}
 
       {editor.moderationHold ? (
@@ -298,22 +343,18 @@ export function EditorNoticeStrip({
       ) : null}
 
       {status.state === "conflict" ? (
-        <section
-          aria-labelledby="conflict-recovery-heading"
-          className="border-2 border-ink bg-surface p-3"
+        <Notice
+          titleId="conflict-recovery-heading"
+          title="Saving stopped to protect both versions"
         >
-          <h3
-            id="conflict-recovery-heading"
-            className="flex items-center gap-2 text-sm font-bold"
-          >
-            <span aria-hidden="true">&#9888;</span> Saving stopped to protect
-            both versions
-          </h3>
-          <p className="mt-2 text-sm leading-relaxed text-ink">
+          <p className="max-w-prose leading-relaxed">
             This page was saved from another tab, so this tab stopped saving.
             Your local version is still on screen here, but it is not saved.
+            Open the latest draft in a new tab and move anything you want to
+            keep over there. Then discard this version to pick up the saved one
+            here.
           </p>
-          <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+          <div className="mt-3 flex flex-wrap gap-2">
             {/*
               * The safe way first: a plain link (not a scripted open) with
               * opener isolation, so the fresh editor can never reach back
@@ -324,17 +365,19 @@ export function EditorNoticeStrip({
               href={memberPageEditorPath(editor.slug)}
               target="_blank"
               rel="noopener noreferrer"
-              className={EDITOR_QUIET_CONTROL}
+              className={EDITOR_CONTROL}
             >
               Open latest draft in a new tab
             </a>
-            <p className="min-w-0 text-sm leading-relaxed text-muted">
-              Move anything you want to keep over there, then use
-              &ldquo;Discard this local version and reload&rdquo; above to pick
-              up the saved version here.
-            </p>
+            <button
+              type="button"
+              className={EDITOR_CONTROL}
+              onClick={() => discardLocalVersionAndReload()}
+            >
+              Discard this local version and reload
+            </button>
           </div>
-        </section>
+        </Notice>
       ) : null}
 
       {status.state === "invalid" ? (
@@ -345,11 +388,7 @@ export function EditorNoticeStrip({
       ) : null}
 
       {editor.publicationMessage ? (
-        <p
-          aria-live="polite"
-          aria-atomic="true"
-          className="text-sm font-bold text-ink"
-        >
+        <p aria-live="polite" aria-atomic="true" className="py-3 font-bold">
           {editor.publicationMessage}
         </p>
       ) : null}
@@ -357,11 +396,37 @@ export function EditorNoticeStrip({
   );
 }
 
-function Notice({ children }: { children: React.ReactNode }) {
-  return (
-    <p className="flex items-start gap-2 border-2 border-decorative-red bg-surface p-3 text-sm font-bold text-ink">
-      <span aria-hidden="true">&#9888;</span>
-      <span>{children}</span>
-    </p>
+/** One warning: a sign, a title where there is more than a sentence, the rest. */
+function Notice({
+  id,
+  title,
+  titleId,
+  children,
+}: {
+  id?: string;
+  title?: string;
+  titleId?: string;
+  children: React.ReactNode;
+}) {
+  const body = (
+    <>
+      <WarningIcon className="mt-px size-5 text-decorative-red" />
+      <div className="min-w-0">
+        {title ? (
+          <h3 id={titleId} className="mb-2 font-bold">
+            {title}
+          </h3>
+        ) : null}
+        {title ? children : <p className="font-bold">{children}</p>}
+      </div>
+    </>
+  );
+  const className = "flex items-start gap-2.5 py-3";
+  return title ? (
+    <section id={id} aria-labelledby={titleId} className={className}>
+      {body}
+    </section>
+  ) : (
+    <div className={className}>{body}</div>
   );
 }

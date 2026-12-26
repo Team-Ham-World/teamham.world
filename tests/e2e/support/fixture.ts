@@ -469,11 +469,20 @@ export async function anonymousContext(
   return browser.newContext();
 }
 
-/** Opens the editor and resolves once hydration reports the saved state. */
+/** Opens the editor and resolves once it is saved and hears key presses. */
 export async function openEditor(page: Page): Promise<void> {
   await page.goto(editorPath());
   const state = page.locator("[data-autosave-state]");
   await expect(state).toHaveAttribute("data-autosave-state", "saved");
+  // The server sends that state as well, before any script runs. React leaves
+  // a mark on each element it has taken over.
+  await expect
+    .poll(() =>
+      state.evaluate((element) =>
+        Object.keys(element).some((key) => key.startsWith("__reactProps")),
+      ),
+    )
+    .toBe(true);
 }
 
 async function seedFixture(db: FixtureQueryable): Promise<string> {

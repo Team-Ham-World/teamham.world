@@ -23,6 +23,8 @@ const ACTIVE_FIXTURE: ActiveMemberThemeDefinition = {
   id: "paper",
   label: "Paper",
   description: "Selectable and renderable.",
+  tone: "light",
+  pattern: "plain",
   lifecycle: "active",
   defaultAccentId: "default",
   accents: {
@@ -37,6 +39,8 @@ const LEGACY_FIXTURE: LegacyMemberThemeDefinition = {
   id: "newsprint",
   label: "Newsprint",
   description: "Retired from the picker; stored pages keep rendering.",
+  tone: "light",
+  pattern: "plain",
   lifecycle: "legacy",
   defaultAccentId: "press-red",
   accents: {
@@ -51,6 +55,8 @@ const REVOKED_FIXTURE: RevokedMemberThemeDefinition = {
   id: "riso",
   label: "Riso",
   description: "Revoked for safety; rejected everywhere.",
+  tone: "light",
+  pattern: "plain",
   lifecycle: "revoked",
   defaultAccentId: null,
   accents: {},

@@ -3,7 +3,9 @@ import {
   MEMBER_ASSET_PUBLIC_CACHE_CONTROL,
 } from "@/lib/members/assets/config";
 import { readMemberPageAssetForServing } from "@/lib/members/assets/dal";
+import { resizeMemberAsset } from "@/lib/members/assets/resize";
 import { formatR2IfMatch } from "@/lib/members/assets/types";
+import { parseMemberAssetWidth } from "@/lib/members/assets/widths";
 
 export const dynamic = "force-dynamic";
 
@@ -20,7 +22,7 @@ function notFound(): Response {
 }
 
 export async function GET(
-  _request: Request,
+  request: Request,
   { params }: { params: Promise<{ assetId: string }> },
 ): Promise<Response> {
   const { assetId } = await params;
@@ -57,6 +59,22 @@ export async function GET(
   if (result.visibility === "private") {
     headers.set("Pragma", "no-cache");
     headers.set("Vary", "Cookie");
+  }
+
+  // Everything above has already decided that this viewer may see the picture;
+  // the width only chooses how much of it to send.
+  const width = parseMemberAssetWidth(
+    new URL(request.url).searchParams.get("w"),
+  );
+  if (width !== null && width < result.width) {
+    const resized = await resizeMemberAsset(result.bytes, width);
+    if (resized) {
+      headers.set("Content-Type", "image/webp");
+      headers.set("Content-Length", String(resized.byteLength));
+      // The stored ETag names the original file, which this no longer is.
+      headers.delete("ETag");
+      return new Response(resized, { status: 200, headers });
+    }
   }
   return new Response(result.bytes as BodyInit, { status: 200, headers });
 }

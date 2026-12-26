@@ -2,12 +2,16 @@
 
 import type { ComponentType, ReactNode } from "react";
 
+import { WarningIcon } from "@/components/icons";
 import type { AssetMetadata } from "@/components/member-page-v2";
 import {
   composeMemberPageV2Layout,
   planMemberPageV2Entry,
+  MEMBER_PAGE_ENTRIES_CLASS,
+  MEMBER_PAGE_ENTRY_CLASS,
   MemberPageV2EntryFrame,
   MemberPageV2Frame,
+  MemberPageV2Sheet,
   type MemberPageV2Placement,
 } from "@/components/member-page-v2";
 import themeStyles from "@/components/member-page-v2/MemberPageV2View.module.css";
@@ -16,19 +20,20 @@ import type {
   MemberBlock,
   MemberPageDocumentV2,
 } from "@/lib/members/v2/document";
+import { resolveMemberLook } from "@/lib/members/v2/look";
 import { analyzeMemberPageEntries } from "@/lib/members/v2/member-page-entries";
 import type { ResolvedMemberThemeAccent } from "@/lib/members/v2/themes";
 
 import { CanvasBlock } from "./canvas-block";
 import canvasStyles from "./editor-canvas.module.css";
 import { blockTypeLabel, canMoveBlock } from "./document-ops";
-import { EDITOR_ICON_CONTROL, EDITOR_QUIET_CONTROL } from "./editor-controls";
 import {
   ArrowDownIcon,
   ArrowUpIcon,
   BlockTypeIcon,
   DuplicateIcon,
   ExtractIcon,
+  LayoutIcon,
   PersonIcon,
   TrashIcon,
 } from "./editor-icons";
@@ -114,17 +119,25 @@ export function EditorCanvas({
   const frameSelected = selection?.kind === "frame";
   const { layout, headerSlotBlock } = composeMemberPageV2Layout(document);
   const analysis = analyzeMemberPageEntries(document.blocks);
+  const look = resolveMemberLook(document.frame.look, theme.pattern);
+  const total = document.blocks.length;
 
-  const profile = (
-    <RegionWrapper
-      label="Profile header"
-      selected={frameSelected}
-      invalid={frameInvalid}
+  const rowChild = (
+    block: MemberBlock,
+    placement: MemberPageV2Placement,
+    position: number,
+  ) => (
+    <CanvasRowChild
+      block={block}
+      assetMetadata={assetMetadata}
+      placement={placement}
+      position={position}
+      total={total}
+      selected={selection?.kind === "block" && selection.blockId === block.id}
+      invalid={invalidBlockIds.has(block.id)}
       interactive={interactive}
-      onSelect={callbacks.onSelectFrame}
-    >
-      <MemberPageV2Frame frame={document.frame} assetMetadata={assetMetadata} />
-    </RegionWrapper>
+      callbacks={callbacks}
+    />
   );
 
   return (
@@ -133,50 +146,47 @@ export function EditorCanvas({
       data-theme-id={theme.themeId}
       data-accent-id={theme.accentId}
       data-member-layout={layout}
-      className={`${themeStyles.themeSurface} min-w-0 max-w-full`}
+      className={`${themeStyles.themeSurface} min-w-0 max-w-full ${
+        interactive ? canvasStyles.interactive : ""
+      }`}
       style={memberThemeStyle(theme)}
     >
-      {/*
-        * With a header slot block, the profile and the first block share the
-        * top row and everything after it runs the full width underneath. The
-        * block list stays a single list all the same — `lg:contents` hands its
-        * items straight to this grid — so the document keeps one order, one
-        * set of positions, and one place for drag-and-drop to measure.
-        */}
-      <div
-        className={
-          headerSlotBlock
-            ? "lg:grid lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:items-center lg:gap-x-14"
-            : undefined
-        }
-        data-profile-showcase={headerSlotBlock ? "true" : undefined}
-      >
-        {profile}
-        {document.blocks.length === 0 ? (
-          <p className="mt-16 border-2 border-dashed border-muted p-5 text-sm leading-relaxed text-muted">
-            No blocks yet. Add one below and it appears here straight away.
-          </p>
-        ) : (
-          <ol
-            className={
-              headerSlotBlock
-                ? "min-w-0 lg:contents"
-                : "mt-16 min-w-0 space-y-16"
-            }
-            data-editor-block-list="true"
+      <MemberPageV2Sheet
+        look={look}
+        profileShowcase={headerSlotBlock !== null}
+        profile={
+          <RegionWrapper
+            label="Profile header"
+            selected={frameSelected}
+            invalid={frameInvalid}
+            interactive={interactive}
+            onSelect={callbacks.onSelectFrame}
           >
+            <MemberPageV2Frame
+              frame={document.frame}
+              look={look}
+              assetMetadata={assetMetadata}
+            />
+          </RegionWrapper>
+        }
+      >
+        {total === 0 ? (
+          interactive ? (
+            <p className="border-2 border-dashed border-muted p-5 leading-relaxed text-muted">
+              No blocks yet. Add one and it appears here straight away.
+            </p>
+          ) : null
+        ) : (
+          <ol className={MEMBER_PAGE_ENTRIES_CLASS} data-editor-block-list="true">
             {document.blocks.map((entry, index) => {
               const descriptor = analysis.entries[index];
               const position = index + 1;
-              const total = document.blocks.length;
               const inHeaderSlot = headerSlotBlock !== null && index === 0;
-              const itemClassName = inHeaderSlot
-                ? // The slot carries the same `mt-16 lg:mt-0` top margin the
-                  // public header-slot wrapper owns, matching it exactly.
-                  "mt-16 min-w-0 lg:col-start-2 lg:row-start-1 lg:mt-0"
-                : headerSlotBlock
-                  ? "mt-16 min-w-0 lg:col-span-2"
-                  : "min-w-0";
+              const item = {
+                className: MEMBER_PAGE_ENTRY_CLASS,
+                "data-sortable-block-id": descriptor.key,
+                "data-header-slot": inHeaderSlot ? "true" : undefined,
+              };
 
               if (entry.type === "row") {
                 const plan = planMemberPageV2Entry(entry, assetMetadata);
@@ -186,11 +196,7 @@ export function EditorCanvas({
                     ? plan.block.id
                     : entry.blocks[0].id;
                 return (
-                  <li
-                    key={descriptor.key}
-                    className={itemClassName}
-                    data-sortable-block-id={descriptor.key}
-                  >
+                  <li key={descriptor.key} {...item}>
                     <RowContainer
                       entryKey={descriptor.key}
                       representativeId={representativeId}
@@ -206,57 +212,20 @@ export function EditorCanvas({
                       callbacks={callbacks}
                     >
                       {plan.kind === "survivor" ? (
-                        <CanvasRowChild
-                          block={plan.block}
-                          assetMetadata={assetMetadata}
-                          placement="full"
-                          position={position}
-                          total={total}
-                          selected={
-                            selection?.kind === "block" &&
-                            selection.blockId === plan.block.id
-                          }
-                          invalid={invalidBlockIds.has(plan.block.id)}
-                          interactive={interactive}
-                          callbacks={callbacks}
-                        />
+                        rowChild(plan.block, "full", position)
                       ) : plan.kind === "row" ? (
                         <MemberPageV2EntryFrame
                           ratio={plan.ratio}
-                          left={
-                            <CanvasRowChild
-                              block={plan.left.block}
-                              assetMetadata={assetMetadata}
-                              placement={plan.left.placement}
-                              position={position}
-                              total={total}
-                              selected={
-                                selection?.kind === "block" &&
-                                selection.blockId === plan.left.block.id
-                              }
-                              invalid={invalidBlockIds.has(plan.left.block.id)}
-                              interactive={interactive}
-                              callbacks={callbacks}
-                            />
-                          }
-                          right={
-                            <CanvasRowChild
-                              block={plan.right.block}
-                              assetMetadata={assetMetadata}
-                              placement={plan.right.placement}
-                              position={position}
-                              total={total}
-                              selected={
-                                selection?.kind === "block" &&
-                                selection.blockId === plan.right.block.id
-                              }
-                              invalid={invalidBlockIds.has(
-                                plan.right.block.id,
-                              )}
-                              interactive={interactive}
-                              callbacks={callbacks}
-                            />
-                          }
+                          left={rowChild(
+                            plan.left.block,
+                            plan.left.placement,
+                            position,
+                          )}
+                          right={rowChild(
+                            plan.right.block,
+                            plan.right.placement,
+                            position,
+                          )}
                         />
                       ) : null}
                     </RowContainer>
@@ -265,11 +234,7 @@ export function EditorCanvas({
               }
 
               return (
-                <li
-                  key={descriptor.key}
-                  className={itemClassName}
-                  data-sortable-block-id={descriptor.key}
-                >
+                <li key={descriptor.key} {...item}>
                   <BlockContainer
                     block={entry}
                     entryKey={descriptor.key}
@@ -298,7 +263,7 @@ export function EditorCanvas({
             })}
           </ol>
         )}
-      </div>
+      </MemberPageV2Sheet>
     </div>
   );
 }
@@ -353,10 +318,16 @@ function CanvasRowChild({
  * invalidity — is stated once in `editor-canvas.module.css`.
  */
 const REGION_TOOLBAR_INNER =
-  "flex min-w-0 items-center gap-1 border border-ink/45 bg-surface p-1 shadow-[2px_2px_0_0_var(--color-ink)]";
+  "flex min-w-0 max-w-full items-center border border-ink bg-surface shadow-[2px_2px_0_0_var(--print-shadow)]";
+
+const REGION_CONTROL =
+  "inline-flex h-11 min-w-0 items-center justify-center gap-2 text-sm font-bold text-ink transition-colors focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-interactive-blue not-disabled:hover:bg-ink not-disabled:hover:text-paper disabled:cursor-not-allowed disabled:opacity-35";
 
 /** Names the region in a word; the accessible name says what pressing it does. */
-const REGION_LABEL_CONTROL = `${EDITOR_QUIET_CONTROL} min-w-0 shrink px-2`;
+const REGION_LABEL_CONTROL = `${REGION_CONTROL} shrink px-3 aria-pressed:bg-ink aria-pressed:text-paper`;
+
+/** One icon in a region's strip; needs an accessible name. */
+export const REGION_ICON_CONTROL = `${REGION_CONTROL} w-11 shrink-0`;
 
 /**
  * Clicking the region's own artwork or prose selects it.
@@ -449,7 +420,7 @@ export function StaticCanvasRowContainer(props: CanvasRowContainerProps) {
   return <CanvasRowChrome {...props} />;
 }
 
-/** The left-edge strip avoids the children's right-aligned controls. */
+/** A row's own strip stands on a line above the strips of its two blocks. */
 export function CanvasRowChrome({
   entryKey,
   representativeId,
@@ -480,17 +451,21 @@ export function CanvasRowChrome({
       className={canvasStyles.region}
     >
       <div className={canvasStyles.overlay}>
-        <div
-          className={canvasStyles.toolbar}
-          style={{ justifyContent: "flex-start" }}
-        >
+        <div className={canvasStyles.toolbar}>
           <div className={REGION_TOOLBAR_INNER}>
+            <span
+              aria-hidden="true"
+              className="flex items-center gap-2 pr-1 pl-3 text-sm font-bold text-ink"
+            >
+              <LayoutIcon className="size-4 shrink-0" />
+              Row
+            </span>
             {dragHandle}
             {total > 1 ? (
               <>
                 <button
                   type="button"
-                  className={EDITOR_ICON_CONTROL}
+                  className={REGION_ICON_CONTROL}
                   disabled={!canMoveUp}
                   aria-label={`Move ${MEMBER_ROW_ENTRY_LABEL} up`}
                   onClick={() => callbacks.onMove(representativeId, "up")}
@@ -500,7 +475,7 @@ export function CanvasRowChrome({
                 </button>
                 <button
                   type="button"
-                  className={EDITOR_ICON_CONTROL}
+                  className={REGION_ICON_CONTROL}
                   disabled={!canMoveDown}
                   aria-label={`Move ${MEMBER_ROW_ENTRY_LABEL} down`}
                   onClick={() => callbacks.onMove(representativeId, "down")}
@@ -512,7 +487,7 @@ export function CanvasRowChrome({
             ) : null}
             <button
               type="button"
-              className={EDITOR_ICON_CONTROL}
+              className={REGION_ICON_CONTROL}
               aria-label={`Duplicate ${MEMBER_ROW_ENTRY_LABEL}`}
               onClick={() => callbacks.onDuplicate(representativeId)}
             >
@@ -609,7 +584,7 @@ export function CanvasBlockChrome({
                 <button
                   id={`member-page-block-${block.id}-move-up`}
                   type="button"
-                  className={EDITOR_ICON_CONTROL}
+                  className={REGION_ICON_CONTROL}
                   disabled={!canMoveUp}
                   aria-label={`Move ${label} up`}
                   onClick={() => callbacks.onMove(block.id, "up")}
@@ -620,7 +595,7 @@ export function CanvasBlockChrome({
                 <button
                   id={`member-page-block-${block.id}-move-down`}
                   type="button"
-                  className={EDITOR_ICON_CONTROL}
+                  className={REGION_ICON_CONTROL}
                   disabled={!canMoveDown}
                   aria-label={`Move ${label} down`}
                   onClick={() => callbacks.onMove(block.id, "down")}
@@ -633,7 +608,7 @@ export function CanvasBlockChrome({
             {mode === "standalone" ? (
               <button
                 type="button"
-                className={EDITOR_ICON_CONTROL}
+                className={REGION_ICON_CONTROL}
                 aria-label={`Duplicate ${label}`}
                 onClick={() => callbacks.onDuplicate(block.id)}
               >
@@ -644,7 +619,7 @@ export function CanvasBlockChrome({
             {mode === "row-child" ? (
               <button
                 type="button"
-                className={EDITOR_ICON_CONTROL}
+                className={REGION_ICON_CONTROL}
                 aria-label={`Take ${label} out of row`}
                 onClick={() => callbacks.onTakeOutOfRow(block.id)}
               >
@@ -654,7 +629,7 @@ export function CanvasBlockChrome({
             ) : null}
             <button
               type="button"
-              className={EDITOR_ICON_CONTROL}
+              className={REGION_ICON_CONTROL}
               aria-label={`Delete ${label}`}
               onClick={() => callbacks.onDelete(block.id)}
             >
@@ -673,8 +648,9 @@ export function CanvasBlockChrome({
 
 function ErrorBadge() {
   return (
-    <span className="inline-flex items-center gap-1 border-2 border-decorative-red bg-paper px-2 py-1 text-[0.65rem] font-bold tracking-[0.1em] text-ink uppercase">
-      <span aria-hidden="true">&#9888;</span> Needs attention
+    <span className="inline-flex h-11 shrink-0 items-center gap-1.5 border-l border-ink px-3 text-sm font-bold text-ink">
+      <WarningIcon className="size-4.5 text-decorative-red" />
+      <span className="max-sm:sr-only">Needs attention</span>
     </span>
   );
 }

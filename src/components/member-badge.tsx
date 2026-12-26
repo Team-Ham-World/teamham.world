@@ -13,7 +13,8 @@ import { useEffect, useState } from "react";
  * Three outcomes, and only two of them are visible: a signed-in member, a
  * signed-out visitor, or nothing at all when the endpoint is unreachable or
  * auth is switched off entirely — an unknown session is never rendered as an
- * invitation to sign in.
+ * invitation to sign in. Until the answer is there, an unseen button holds the
+ * room of the usual one, so the links beside it stay where they are.
  *
  * Both states link to `/account`: signed-in members land on their portal, and
  * signed-out visitors read the sign-in disclosure there before starting the
@@ -40,27 +41,29 @@ function parseSessionStatus(data: unknown): SessionStatus | null {
 }
 
 export function MemberBadge() {
-  const [status, setStatus] = useState<SessionStatus | null>(null);
+  const [status, setStatus] = useState<SessionStatus | "asking" | "unknown">(
+    "asking",
+  );
 
   useEffect(() => {
     const controller = new AbortController();
 
     async function loadSessionStatus() {
+      let answer: SessionStatus | null = null;
       try {
         const response = await fetch("/api/auth/session", {
           signal: controller.signal,
           credentials: "same-origin",
           headers: { Accept: "application/json" },
         });
-        if (!response.ok) {
-          return;
-        }
-        const parsed = parseSessionStatus(await response.json());
-        if (parsed) {
-          setStatus(parsed);
+        if (response.ok) {
+          answer = parseSessionStatus(await response.json());
         }
       } catch {
         // Offline, aborted, or an unreadable body: stay hidden.
+      }
+      if (!controller.signal.aborted) {
+        setStatus(answer ?? "unknown");
       }
     }
 
@@ -69,28 +72,28 @@ export function MemberBadge() {
   }, []);
 
   // The row holds its height from the first paint, so resolving the session
-  // swaps content in without shifting the wordmark below it.
+  // swaps content in without shifting the wordmark beside it.
   return (
-    <div className="flex min-h-9 items-center justify-end">
-      {status === null ? null : status.authenticated ? (
-        <a
-          href="/account"
-          className="inline-flex max-w-full items-center gap-2.5 border-2 border-ink bg-surface px-3 py-1.5 shadow-[3px_3px_0_0_var(--color-ink)] transition-[transform,background-color] hover:-translate-y-0.5 hover:bg-paper active:translate-x-0.5 active:translate-y-0.5"
-        >
-          <span className="shrink-0 text-[0.65rem] font-bold tracking-[0.14em] text-muted uppercase">
-            Signed in
-          </span>
+    <div className="flex min-h-11 min-w-0 items-center justify-end">
+      {status === "unknown" ? null : status === "asking" ? (
+        // The words are drawn by the stylesheet: they take up their room
+        // without being on the page.
+        <span
+          aria-hidden="true"
+          className="btn invisible px-3.5 text-sm whitespace-nowrap before:content-['Sign_in'] sm:px-4 sm:before:content-['Member_sign_in']"
+        />
+      ) : status.authenticated ? (
+        <a href="/account" className="btn max-w-full gap-2 px-3 text-sm whitespace-nowrap">
+          <span className="shrink-0 max-md:sr-only">Signed in</span>
           {/* Discord allows 32 characters, which outgrows a narrow phone. */}
-          <span className="truncate text-sm font-bold text-ink">
+          <span className="max-w-[34vw] truncate sm:max-w-56">
             {status.username ? `@${status.username}` : "Member"}
           </span>
         </a>
       ) : (
-        <a
-          href="/account"
-          className="inline-flex items-center justify-center border-2 border-ink bg-paper px-4 py-2 text-xs font-bold tracking-[0.14em] text-ink uppercase shadow-[3px_3px_0_0_var(--color-ink)] transition-[transform,background-color,color] hover:-translate-y-0.5 hover:bg-ink hover:text-paper active:translate-x-0.5 active:translate-y-0.5"
-        >
-          Member sign in
+        <a href="/account" className="btn px-3.5 text-sm whitespace-nowrap sm:px-4">
+          <span className="sm:hidden">Sign in</span>
+          <span className="max-sm:hidden">Member sign in</span>
         </a>
       )}
     </div>

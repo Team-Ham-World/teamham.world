@@ -32,11 +32,11 @@ import {
   CanvasBlockChrome,
   CanvasRowChrome,
   EditorCanvas,
+  REGION_ICON_CONTROL,
   type CanvasBlockContainerProps,
   type CanvasRowContainerProps,
   type EditorCanvasProps,
 } from "./editor-canvas";
-import { EDITOR_ICON_CONTROL } from "./editor-controls";
 import { GripIcon } from "./editor-icons";
 
 export { MEMBER_PAGE_DND_CONTEXT_ID } from "./dnd-config";
@@ -286,7 +286,7 @@ function SortableCanvasBlockContainer(props: CanvasBlockContainerProps) {
           ref={setActivatorNodeRef}
           id={blockDragHandleId(props.entryKey)}
           type="button"
-          className={`${EDITOR_ICON_CONTROL} touch-none cursor-grab active:cursor-grabbing`}
+          className={`${REGION_ICON_CONTROL} touch-none cursor-grab active:cursor-grabbing max-sm:hidden`}
           aria-describedby={DND_INSTRUCTIONS_ID}
           aria-label={`Drag ${label}, current position ${props.position} of ${props.total}`}
         >
@@ -338,7 +338,7 @@ function SortableCanvasRowContainer(props: CanvasRowContainerProps) {
           ref={setActivatorNodeRef}
           id={blockDragHandleId(props.entryKey)}
           type="button"
-          className={`${EDITOR_ICON_CONTROL} touch-none cursor-grab active:cursor-grabbing`}
+          className={`${REGION_ICON_CONTROL} touch-none cursor-grab active:cursor-grabbing max-sm:hidden`}
           aria-describedby={DND_INSTRUCTIONS_ID}
           aria-label={`Drag ${MEMBER_ROW_ENTRY_LABEL}, current position ${props.position} of ${props.total}`}
         >

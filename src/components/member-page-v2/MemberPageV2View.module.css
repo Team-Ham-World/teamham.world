@@ -16,9 +16,11 @@
   --color-surface: var(--member-surface);
   --color-decorative-red: var(--member-decorative-red);
   --color-interactive-blue: var(--member-interactive-blue);
+  --print-shadow: var(--member-shadow);
 
   position: relative;
   color: var(--color-ink);
+  color-scheme: var(--member-scheme);
   background-color: transparent;
 }
 
@@ -57,94 +59,229 @@
   background-color: var(--color-paper);
 }
 
-/* Paper deliberately adds nothing beyond the exact existing HAM palette. */
-.themeSurface[data-theme-id="paper"]::before {
+/*
+ * Patterns.
+ *
+ * Every one is printed in the theme's own colours, at a strength that leaves
+ * all text at 4.5:1 on top of it on every paper, so any pattern may be laid on
+ * any of them. `member-v2-themes-assets.test.ts` measures that. A theme brings
+ * one along, and a member may swap it.
+ */
+.themeSurface {
+  --mark-line: color-mix(in srgb, var(--color-border) 7%, transparent);
+  --mark-accent: color-mix(in srgb, var(--color-decorative-red) 12%, transparent);
+  --mark-link: color-mix(in srgb, var(--color-interactive-blue) 11%, transparent);
+  --mark-scale: 1;
+}
+
+.themeSurface[data-pattern="plain"]::before {
   display: none;
 }
 
 /* Fine press rules: quiet enough to sit behind copy without becoming texture. */
-.themeSurface[data-theme-id="newsprint"]::before {
-  opacity: 0.6;
+.themeSurface[data-pattern="ruled"]::before {
   background-image: repeating-linear-gradient(
     to bottom,
-    transparent 0,
-    transparent 31px,
-    color-mix(in srgb, var(--color-border) 7%, transparent) 31px,
-    color-mix(in srgb, var(--color-border) 7%, transparent) 32px
+    transparent 0 calc(2rem - 1px),
+    var(--mark-line) calc(2rem - 1px) 2rem
   );
 }
 
-/* A light drafting grid; the paper and surfaces stay bright in every accent. */
-.themeSurface[data-theme-id="blueprint"]::before {
-  opacity: 0.72;
+/* Drafting squares, with every fourth line a little heavier. */
+.themeSurface[data-pattern="grid"]::before {
   background-image:
-    linear-gradient(
-      color-mix(in srgb, var(--color-border) 7%, transparent) 1px,
-      transparent 1px
-    ),
-    linear-gradient(
-      90deg,
-      color-mix(in srgb, var(--color-border) 7%, transparent) 1px,
-      transparent 1px
-    ),
-    linear-gradient(
-      color-mix(in srgb, var(--color-interactive-blue) 8%, transparent) 1px,
-      transparent 1px
-    ),
-    linear-gradient(
-      90deg,
-      color-mix(in srgb, var(--color-interactive-blue) 8%, transparent) 1px,
-      transparent 1px
-    );
+    linear-gradient(var(--mark-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--mark-line) 1px, transparent 1px),
+    linear-gradient(var(--mark-link) 1px, transparent 1px),
+    linear-gradient(90deg, var(--mark-link) 1px, transparent 1px);
   background-size:
-    24px 24px,
-    24px 24px,
-    96px 96px,
-    96px 96px;
+    1.5rem 1.5rem,
+    1.5rem 1.5rem,
+    6rem 6rem,
+    6rem 6rem;
 }
 
-/* Sparse offset dots suggest two-pass ink without placing marks over content. */
-.themeSurface[data-theme-id="riso"]::before {
-  opacity: 0.62;
+/* Two passes of ink that do not quite line up. */
+.themeSurface[data-pattern="dots"]::before {
   background-image:
     radial-gradient(
       circle,
-      color-mix(in srgb, var(--color-decorative-red) 10%, transparent) 0 0.75px,
-      transparent 0.9px
+      color-mix(in srgb, var(--color-decorative-red) 26%, transparent) 0 0.9px,
+      transparent 1.4px
     ),
     radial-gradient(
       circle,
-      color-mix(in srgb, var(--color-interactive-blue) 8%, transparent) 0 0.65px,
-      transparent 0.8px
+      color-mix(in srgb, var(--color-interactive-blue) 18%, transparent) 0 0.8px,
+      transparent 1.3px
     );
   background-position:
     0 0,
-    4px 3px;
+    0.3rem 0.2rem;
+  background-size: 0.95rem 0.95rem;
+}
+
+/* The edge of an airmail envelope, spread thin over the whole sheet. */
+.themeSurface[data-pattern="stripes"]::before {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    color-mix(in srgb, var(--color-decorative-red) 7%, transparent) 0 0.7rem,
+    transparent 0.7rem 2.1rem,
+    color-mix(in srgb, var(--color-interactive-blue) 7%, transparent) 2.1rem 2.8rem,
+    transparent 2.8rem 4.2rem
+  );
+}
+
+/* A picnic cloth. */
+.themeSurface[data-pattern="checks"]::before {
+  --check: color-mix(in srgb, var(--color-decorative-red) 5%, transparent);
+
+  background-image:
+    linear-gradient(90deg, var(--check) 50%, transparent 50%),
+    linear-gradient(var(--check) 50%, transparent 50%);
   background-size:
-    14px 14px,
-    14px 14px;
+    3.5rem 100%,
+    100% 3.5rem;
 }
 
-@media (max-width: 399px) {
-  .themeSurface[data-theme-id="blueprint"]::before {
-    background-size:
-      20px 20px,
-      20px 20px,
-      80px 80px,
-      80px 80px;
-  }
+/*
+ * The last two are drawings rather than lines. The drawing is a mask, so the
+ * colour behind it still comes from the theme.
+ */
+.themeSurface[data-pattern="crosses"]::before {
+  background-color: color-mix(in srgb, var(--color-border) 11%, transparent);
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='56' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round'%3E%3Cpath d='M14 9.5v9M9.5 14h9M42 37.5v9M37.5 42h9'/%3E%3C/svg%3E");
+  mask-size: 3.5rem 3.5rem;
+}
 
-  .themeSurface[data-theme-id="riso"]::before {
-    background-size:
-      16px 16px,
-      16px 16px;
+.themeSurface[data-pattern="confetti"]::before {
+  background-image: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--color-decorative-red) 14%, transparent) 50%,
+    color-mix(in srgb, var(--color-interactive-blue) 13%, transparent) 50%
+  );
+  background-size: 14rem 14rem;
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 224 224'%3E%3Cpath d='M22 24l13-4 3 9-13 4zM74 58l5 13-8 4-6-12zM30 104l14 3-2 8-14-2zM88 132l10-8 5 7-10 8zM20 176l8 11-7 6-8-11zM78 196l13-4 2 8-12 5zM134 18l12 6-4 8-12-6zM196 44l5 12-8 4-5-12zM146 88l13-5 3 8-13 5zM200 122l12 5-4 8-12-6zM132 152l4 13-9 3-3-13zM184 190l13-3 1 8-12 4z'/%3E%3C/svg%3E");
+  mask-size: 14rem 14rem;
+}
+
+/*
+ * The sheet: how the profile and the blocks share the page.
+ *
+ * Everything here answers to the width of the sheet itself, never the window.
+ * The published page, a phone, and a narrow canvas between two editor panels
+ * are then the same problem, and what an owner sees while editing is what a
+ * visitor with a page that wide will get.
+ */
+.sheet {
+  /* The editor asks for a least gap, because its controls live in there. */
+  --section-gap: max(
+    var(--section-gap-min, 0rem),
+    clamp(3rem, 2.25rem + 3.75cqi, 5.5rem)
+  );
+  --column-gap: 4rem;
+
+  container: page / inline-size;
+  min-width: 0;
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: var(--section-gap);
+}
+
+.profile {
+  min-width: 0;
+}
+
+.entries {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: var(--section-gap);
+  min-width: 0;
+}
+
+.entry {
+  min-width: 0;
+}
+
+/* Two blocks side by side, once each of them has room to be itself. */
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--section-gap) clamp(1.75rem, 4cqi, 4rem);
+  align-items: center;
+}
+
+.cell {
+  min-width: 0;
+}
+
+@container page (min-width: 42rem) {
+  .row[data-member-row-ratio="1:1"] {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .themeSurface::before {
-    /* Explicitly static even if future global motion rules expand. */
-    animation: none;
-    transition: none;
+@container page (min-width: 50rem) {
+  .row[data-member-row-ratio="1:2"] {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
   }
+
+  .row[data-member-row-ratio="2:1"] {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  }
+}
+
+@container page (min-width: 54rem) {
+  /*
+   * Side by side: the first block shares the top row with the profile, and
+   * whichever of the two is shorter stays in view while the other scrolls past.
+   * The entries stay one list; it only hands its items to this grid.
+   */
+  .layout[data-profile-showcase="true"] {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    column-gap: var(--column-gap);
+  }
+
+  .layout[data-profile-showcase="true"] > .entries {
+    display: contents;
+  }
+
+  .layout[data-profile-showcase="true"] > .entries > .entry {
+    grid-column: 1 / -1;
+  }
+
+  .layout[data-profile-showcase="true"] > .entries > .entry:first-child {
+    grid-column: 2;
+    grid-row: 1;
+    align-self: start;
+  }
+
+  .layout[data-profile-showcase="true"] > .profile,
+  .layout[data-header="sidebar"] > .profile {
+    align-self: start;
+  }
+
+  .layout[data-header="sidebar"] {
+    grid-template-columns: minmax(14rem, 19rem) minmax(0, 1fr);
+    column-gap: var(--column-gap);
+  }
+}
+
+/* Only on a window tall enough that a pinned profile is never cut off. */
+@media (min-height: 46rem) {
+  @container page (min-width: 54rem) {
+    .layout[data-profile-showcase="true"] > .profile,
+    .layout[data-header="sidebar"] > .profile {
+      position: sticky;
+      top: 2rem;
+    }
+  }
+}
+
+.farewell {
+  width: clamp(5rem, 4rem + 3.3cqi, 7.5rem);
+  margin: calc(var(--section-gap) * 0.6) 0 0 auto;
+  transform: rotate(-7deg);
 }

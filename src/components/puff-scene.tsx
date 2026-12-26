@@ -2,50 +2,44 @@
 
 import { useEffect, useRef } from "react";
 
-import { renderPuff } from "@/lib/puff/render";
+import { createPuffBurst, type PuffBurst } from "@/lib/puff/burst";
+import { drawPuff, placePuff, type PuffPlacement } from "@/lib/puff/draw";
+import { growCoat, type Coat } from "@/lib/puff/model";
 import {
-  appendPuffStamp,
-  createPuffStamp,
-  type PuffStamp,
-} from "@/lib/puff/stamp";
+  REST_POSE,
+  REST_VIEW,
+  createPuffMotion,
+  type PuffMotion,
+} from "@/lib/puff/motion";
 
 /**
- * Puff is rendered live into two stacked `<pre>` layers.
+ * Puff, live.
  *
- * React owns the markup and nothing else. The animation loop writes straight
- * to `textContent`, because reconciling several thousand characters thirty
- * times a second would add work without changing what the browser paints.
+ * React owns two empty canvases and nothing else: one for her, and one as big
+ * as the cover for when she is all over it. This file listens to the page and
+ * tells her what is going on; `motion.ts` decides how she takes it and `draw.ts`
+ * draws her.
  *
- * Ten pokes reveal the deliberately broken copy machine: the current frame is
- * rasterised once and the hero becomes an event-painted stamp pad. It has no
- * simulation and no animation loop after activation.
+ * Ten quick pokes are one too many, and she bursts: that is `burst.ts`.
  */
 
-/** Cells rendered per frame; the main cost knob for the live mascot. */
-const CELL_BUDGET = 11500;
-const CELL_BUDGET_NARROW = 5000;
-const CELL_BUDGET_COARSE = 4000;
-const NARROW_WIDTH = 640;
+/** Room around her frame for a leaning loop and hair on the move. */
+const MARGIN = 0.14;
+const PIXEL_RATIO_LIMIT = 2;
 
-/* The governor only steps down, avoiding visible resolution oscillation. */
-const RENDER_BUDGET_MS = 15;
-const QUALITY_STEP = 0.7;
-const MIN_CELLS = 3200;
-const SLOW_FRAMES_BEFORE_STEP = 8;
-const WARMUP_FRAMES = 12;
+const FRAME_MS = 1000 / 60;
+/** Phones and tablets: half the frames is still smooth, and kind to them. */
+const FRAME_MS_COARSE = 1000 / 30;
+/** Pixels she has to move before she is drawn again. Less than this is not seen. */
+const LEAST_MOVE = 0.5;
 
-/** ASCII does not need the display's full refresh rate. */
-const FRAME_MS = 1000 / 33;
-const FRAME_MS_COARSE = 1000 / 20;
+/* A slow machine gets a simpler drawing. It only ever steps down, so she never
+   flickers between two levels of detail. */
+const SLOW_FRAME_MS = 48;
+const SLOW_FRAMES_BEFORE_STEP = 24;
+const EFFORT_STEP = 0.6;
+const LEAST_EFFORT = 0.35;
 
-const PROBE_COLS = 40;
-const FALLBACK_ADVANCE = 0.6;
-const CELL_LINE_RATIO = 0.74;
-
-/** A slight turn toward the headline, without hiding the far eye. */
-const REST_YAW = -0.12;
-const LOOK_YAW = 0.44;
-const LOOK_PITCH = 0.22;
 /**
  * The pointer's offset is measured against the distance from Puff to the
  * viewport edge on that side, so the whole window maps onto the whole turn
@@ -56,65 +50,15 @@ const MIN_LOOK_REACH = 220;
 /** Below 1 gives the pointer more pull near Puff, where it is looked at. */
 const LOOK_CURVE = 0.8;
 
-/* The eyes lead quickly and the heavier body turns continuously behind them,
-   so the eyes carry the lag and re-centre as the body catches up. */
-const EYE_YAW_LIMIT = 0.16;
-const EYE_PITCH_LIMIT = 0.1;
-const EYE_GAZE_X = 0.065;
-const EYE_GAZE_Y = 0.045;
-const EYE_RESPONSE = 22;
-const BODY_RESPONSE = 7;
-const POINTER_RESPONSE = 7.5;
+/** How far a press may wander, in pixels, and still be a tap. */
+const TAP_REACH = 12;
 
-const SWAY_AMPLITUDE = 0.06;
-const SWAY_SPEED = 0.5;
-const BOB_AMPLITUDE = 0.05;
-const BOB_SPEED = 1.7;
-
-const BLINK_PERIOD = 4.6;
-const BLINK_SHUT = 0.14;
-
-const EASTER_EGG_CLICKS = 10;
-const STAMP_PIXEL_RATIO_LIMIT = 1.5;
-const STAMP_PREVIEW_SCALE = 0.31;
-
-const INITIAL_PRINTS = [
-  { x: 0.2, y: 0.3, scale: 1.32, opacity: 0.68 },
-  { x: 0.5, y: 0.68, scale: 1.15, opacity: 0.62 },
-  { x: 0.79, y: 0.33, scale: 1.38, opacity: 0.7 },
-] as const;
-
-interface StampSource {
-  canvas: HTMLCanvasElement;
-  width: number;
-  height: number;
-}
-
-/** 1 with the eyes open, near 0 with them shut, via a brief two-step close. */
-function blinkAt(time: number): number {
-  const phase = time % BLINK_PERIOD;
-  if (phase > BLINK_PERIOD - 0.1) return BLINK_SHUT;
-  if (phase > BLINK_PERIOD - 0.18) return 0.5;
-  return 1;
-}
-
-/** Character advance of the monospace font that actually resolved. */
-function measureAdvance(pre: HTMLPreElement): number {
-  const probe = document.createElement("span");
-  probe.style.cssText = "position:absolute;visibility:hidden;white-space:pre";
-  probe.textContent = "0".repeat(PROBE_COLS);
-  pre.appendChild(probe);
-
-  const measuredFontSize = parseFloat(getComputedStyle(pre).fontSize) || 16;
-  const advance =
-    probe.getBoundingClientRect().width / PROBE_COLS / measuredFontSize;
-  probe.remove();
-
-  return advance > 0 ? advance : FALLBACK_ADVANCE;
-}
+/** The moment of the burst that stands for it when nothing may move. */
+const STILL_AT = 0.13;
+const STILL_FOR_MS = 2600;
 
 /**
- * Maps a pointer offset from Puff onto a look angle in -limit..limit.
+ * Maps a pointer offset from Puff onto a look in -limit..limit.
  * `reachNegative` and `reachPositive` are the distances to the viewport edge
  * on either side, so the edge of the window is the edge of the turn.
  */
@@ -132,624 +76,411 @@ export function lookAngle(
   return Math.sign(offset) * amount ** LOOK_CURVE * limit;
 }
 
+/**
+ * Where the pen is that writes the wordmark, in viewport pixels, or null once
+ * it is done. Read from the drawing itself, so the two cannot run apart,
+ * whenever this script happens to arrive.
+ */
+function penTip(strokes: SVGPathElement[]): { x: number; y: number } | null {
+  for (const stroke of strokes) {
+    /* 0 when a stroke is all there. A whole one is still to come, and the pen
+       is on its way through the air to where it starts. */
+    const left = Number.parseFloat(getComputedStyle(stroke).strokeDashoffset);
+    if (!(left > 0)) continue;
+    /* The strokes sit in a mask, which has no place on the screen; the drawing
+       they belong to does. */
+    const matrix = stroke.ownerSVGElement?.getScreenCTM();
+    if (!matrix) return null;
+    const written = Math.max(0, 1 - left) * stroke.getTotalLength();
+    const tip = stroke.getPointAtLength(written).matrixTransform(matrix);
+    return { x: tip.x, y: tip.y };
+  }
+  return null;
+}
+
+/** Links and buttons keep their clicks to themselves. */
+function onControl(target: EventTarget | null): boolean {
+  return target instanceof Element && target.closest("a, button") !== null;
+}
+
 export function PuffScene({
   anchorId,
   className,
-  suspended = false,
 }: {
+  /** The square element that says where she stands and how big she is. */
   anchorId: string;
   className?: string;
-  suspended?: boolean;
 }) {
   const stageRef = useRef<HTMLDivElement>(null);
-  const mascotRef = useRef<HTMLDivElement>(null);
-  const inkRef = useRef<HTMLPreElement>(null);
-  const accentRef = useRef<HTMLPreElement>(null);
-  const stampCanvasRef = useRef<HTMLCanvasElement>(null);
-  const suspendedRef = useRef(suspended);
-
-  useEffect(() => {
-    suspendedRef.current = suspended;
-  }, [suspended]);
+  const mascotRef = useRef<HTMLCanvasElement>(null);
+  const blastRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
     const stage = stageRef.current;
     const mascot = mascotRef.current;
-    const ink = inkRef.current;
-    const accent = accentRef.current;
-    const stampCanvas = stampCanvasRef.current;
+    const blast = blastRef.current;
     const anchor = document.getElementById(anchorId);
-    if (!stage || !mascot || !ink || !accent || !stampCanvas || !anchor) {
-      return;
-    }
+    const pen = mascot?.getContext("2d");
+    const blastPen = blast?.getContext("2d");
+    if (!stage || !mascot || !blast || !anchor || !pen || !blastPen) return;
+    const cover = stage.closest<HTMLElement>("[data-cover]") ?? stage;
 
-    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const coarsePointer =
-      window.matchMedia("(any-pointer: coarse)").matches ||
-      navigator.maxTouchPoints > 0;
-    const frameIntervalMs = coarsePointer ? FRAME_MS_COARSE : FRAME_MS;
-    const initialAriaLabel = stage.getAttribute("aria-label");
+    const stillPreferred = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const coarse = window.matchMedia("(pointer: coarse)").matches;
+    const frameMs = coarse ? FRAME_MS_COARSE : FRAME_MS;
+    const writing = [
+      ...document.querySelectorAll<SVGPathElement>("[data-pen-stroke]"),
+    ];
 
-    let cols = 0;
-    let rows = 0;
-    let cellAspect = 1;
-    let cellWidth = 0;
-    let cellHeight = 0;
-    let fontSize = 0;
-    let cellBudget = coarsePointer
-      ? CELL_BUDGET_COARSE
-      : window.innerWidth < NARROW_WIDTH
-        ? CELL_BUDGET_NARROW
-        : CELL_BUDGET;
-    let slowFrames = 0;
-    let framesDrawn = 0;
-    let lastInk = "";
-    let lastAccent = "";
-    let squash = 0;
-    let easterEggClicks = 0;
+    let size = 0;
+    let placed = "";
+    let effort = 1;
+    let pixelRatio = 1;
+    let coat: Coat | null = null;
+    let motion: PuffMotion | null = null;
+    /* Page coordinates, so scrolling needs no layout read. */
+    let centerX = 0;
+    let centerY = 0;
+    /** Where she stands on the stage. */
+    let place: PuffPlacement = { x: 0, y: 0, radius: 1 };
 
-    /* Pointer targets are absolute directions. Eye angles stay relative to the
-       body so they can lead it and re-centre as the body catches up. */
-    let lookYaw = REST_YAW;
-    let lookPitch = 0;
-    let eyeYaw = 0;
-    let eyePitch = 0;
-    let targetYaw = REST_YAW;
-    let targetPitch = 0;
-    let pointerActive = false;
-    let pointerEngagement = 0;
-    let mascotCenterPageX = 0;
-    let mascotCenterPageY = 0;
-
-    /* The stamp pad is a tiny retained display list painted only on events. */
-    let stampMode = false;
-    let stampContext: CanvasRenderingContext2D | null = null;
-    let stampSource: StampSource | null = null;
-    let stampPageLeft = 0;
-    let stampPageTop = 0;
-    let stampWidth = 0;
-    let stampHeight = 0;
-    let stampSerial = 0;
-    const stamps: PuffStamp[] = [];
-    let isStamping = false;
-    let lastStampedClientX = 0;
-    let lastStampedClientY = 0;
-    let lastPointerClientX = 0;
-    let lastPointerClientY = 0;
-    let pointerSeen = false;
-
-    let onScreen = true;
-    let dirty = true;
+    let frame = 0;
     let lastFrame = 0;
-    let lastDraw = 0;
-    let frameHandle = 0;
-    let resizeFrameHandle = 0;
-    let previewFrameHandle = 0;
-    let wasSuspended = false;
-    const started = performance.now();
+    let slowFrames = 0;
+    let onScreen = true;
 
-    function configureStampCanvas(): boolean {
-      const box = stage!.getBoundingClientRect();
-      if (box.width < 1 || box.height < 1) return false;
+    let pointer: { x: number; y: number } | null = null;
+    /** Where the press began that may still turn out to be a tap. */
+    let pressed: { x: number; y: number } | null = null;
+    let lastScrollY = window.scrollY;
 
-      const pixelRatio = Math.min(
-        window.devicePixelRatio || 1,
-        STAMP_PIXEL_RATIO_LIMIT,
-      );
-      stampPageLeft = box.left + window.scrollX;
-      stampPageTop = box.top + window.scrollY;
-      stampWidth = box.width;
-      stampHeight = box.height;
-      stampCanvas!.width = Math.max(1, Math.round(box.width * pixelRatio));
-      stampCanvas!.height = Math.max(1, Math.round(box.height * pixelRatio));
-      stampContext = stampCanvas!.getContext("2d", {
-        alpha: true,
-        desynchronized: true,
-      });
-      if (!stampContext) return false;
+    let burst: PuffBurst | null = null;
+    let stillTimer = 0;
 
-      stampContext.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
-      stampContext.imageSmoothingEnabled = true;
-      return true;
-    }
-
-    function captureStampSource(): StampSource | null {
-      const box = mascot!.getBoundingClientRect();
-      if (!lastInk || box.width < 1 || box.height < 1) return null;
-
-      const pixelRatio = Math.min(
-        window.devicePixelRatio || 1,
-        STAMP_PIXEL_RATIO_LIMIT,
-      );
-      const canvas = document.createElement("canvas");
-      canvas.width = Math.max(1, Math.round(box.width * pixelRatio));
-      canvas.height = Math.max(1, Math.round(box.height * pixelRatio));
-      const context = canvas.getContext("2d", { alpha: true });
-      if (!context) return null;
-
-      const inkStyle = getComputedStyle(ink!);
-      const accentStyle = getComputedStyle(accent!);
-      context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
-      context.font = `${inkStyle.fontStyle} ${inkStyle.fontWeight} ${fontSize}px ${inkStyle.fontFamily}`;
-      context.textAlign = "left";
-      context.textBaseline = "top";
-
-      context.fillStyle = inkStyle.color;
-      for (const [row, line] of lastInk.split("\n").entries()) {
-        context.fillText(line, 0, row * cellHeight);
+    // ---- Drawing.
+    function draw() {
+      if (!coat) return;
+      if (burst) {
+        blastPen!.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+        blastPen!.clearRect(0, 0, blast!.width, blast!.height);
+        burst.draw(blastPen!, place);
+        return;
       }
-      context.fillStyle = accentStyle.color;
-      for (const [row, line] of lastAccent.split("\n").entries()) {
-        context.fillText(line, 0, row * cellHeight);
-      }
-
-      return { canvas, width: box.width, height: box.height };
-    }
-
-    function drawStamp(stamp: PuffStamp) {
-      if (!stampContext || !stampSource) return;
-
-      stampContext.save();
-      stampContext.translate(stamp.x * stampWidth, stamp.y * stampHeight);
-      stampContext.rotate(stamp.rotation);
-      stampContext.scale(stamp.scale, stamp.scale);
-
-      /* A faint second strike gives every copy a dry, double-fed edge. */
-      stampContext.globalAlpha = stamp.opacity * 0.2;
-      stampContext.drawImage(
-        stampSource.canvas,
-        -stampSource.width / 2 + stamp.ghostShiftX,
-        -stampSource.height / 2 + stamp.ghostShiftY,
-        stampSource.width,
-        stampSource.height,
+      const still = stillPreferred.matches || !motion;
+      pen!.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+      pen!.clearRect(0, 0, size * (1 + 2 * MARGIN), size * (1 + 2 * MARGIN));
+      drawPuff(
+        pen!,
+        coat,
+        still ? REST_POSE : motion!.pose,
+        still ? REST_VIEW : motion!.view,
+        placePuff(size, size * MARGIN, size * MARGIN),
+        still ? undefined : motion!.combed,
       );
-      stampContext.globalAlpha = stamp.opacity;
-      stampContext.drawImage(
-        stampSource.canvas,
-        -stampSource.width / 2,
-        -stampSource.height / 2,
-        stampSource.width,
-        stampSource.height,
-      );
-      stampContext.restore();
+      motion?.drawn();
+      /* The still picture under her has done its job. */
+      anchor!.dataset.puffLive = "";
     }
 
-    function redrawStamps() {
-      if (!stampContext) return;
-      stampContext.clearRect(0, 0, stampWidth, stampHeight);
-      for (const stamp of stamps) drawStamp(stamp);
-    }
-
-    function enqueueStamp(
-      x: number,
-      y: number,
-      scaleMultiplier = 1,
-      opacityMultiplier = 1,
-    ) {
-      if (!stampSource) return;
-
-      const stamp = createPuffStamp(
-        stampSerial++,
-        x,
-        y,
-        scaleMultiplier,
-        opacityMultiplier,
-      );
-      const halfWidth = (stampSource.width * stamp.scale) / 2;
-      const halfHeight = (stampSource.height * stamp.scale) / 2;
-      const centerX = Math.max(
-        Math.min(halfWidth, stampWidth / 2),
-        Math.min(stamp.x * stampWidth, stampWidth - halfWidth),
-      );
-      const centerY = Math.max(
-        Math.min(halfHeight, stampHeight / 2),
-        Math.min(stamp.y * stampHeight, stampHeight - halfHeight),
-      );
-      stamp.x = centerX / stampWidth;
-      stamp.y = centerY / stampHeight;
-      appendPuffStamp(stamps, stamp);
-      stage!.dataset.puffStampCount = String(stamps.length);
-    }
-
-    function stampAtPointer(clientX: number, clientY: number) {
-      const x = clientX + window.scrollX - stampPageLeft;
-      const y = clientY + window.scrollY - stampPageTop;
-      if (
-        x < 0 ||
-        x > stampWidth ||
-        y < 0 ||
-        y > stampHeight
-      ) {
-        return false;
-      }
-
-      enqueueStamp(x / stampWidth, y / stampHeight);
-      redrawStamps();
-      lastStampedClientX = clientX;
-      lastStampedClientY = clientY;
-      return true;
-    }
-
-    function positionStampPreview(clientX: number, clientY: number): boolean {
-      if (!stampMode || !stampSource) return false;
-      const x = clientX + window.scrollX - stampPageLeft;
-      const y = clientY + window.scrollY - stampPageTop;
-      const inside =
-        x >= 0 && x <= stampWidth && y >= 0 && y <= stampHeight;
-      if (!inside) {
-        mascot!.style.visibility = "hidden";
-        return false;
-      }
-
-      const turn = (x / stampWidth - 0.5) * 5;
-      mascot!.style.transform = `translate3d(${x - stampSource.width / 2}px, ${y - stampSource.height / 2}px, 0) rotate(${turn}deg) scale(${STAMP_PREVIEW_SCALE})`;
-      mascot!.style.visibility = "visible";
-      return true;
-    }
-
-    function queueStampPreview() {
-      if (previewFrameHandle !== 0) return;
-      previewFrameHandle = requestAnimationFrame(() => {
-        previewFrameHandle = 0;
-        positionStampPreview(lastPointerClientX, lastPointerClientY);
-      });
+    function grow() {
+      coat = growCoat(size * effort);
+      motion = createPuffMotion(coat);
+      motion.land();
     }
 
     function resize() {
       const stageBox = stage!.getBoundingClientRect();
       const box = anchor!.getBoundingClientRect();
-      if (box.width < 1 || box.height < 1) return;
+      if (box.width < 1) return;
+      const left = box.left - stageBox.left - box.width * MARGIN;
+      const top = box.top - stageBox.top - box.width * MARGIN;
+      /* Watching the page starts with a report of how everything stands. */
+      const standing = [
+        left,
+        top,
+        box.width,
+        stageBox.width,
+        stageBox.height,
+        window.devicePixelRatio,
+        effort,
+      ].join();
+      if (standing === placed) return;
+      placed = standing;
 
-      if (stampMode) {
-        if (configureStampCanvas()) redrawStamps();
-        if (pointerSeen) {
-          positionStampPreview(lastPointerClientX, lastPointerClientY);
-        }
-        return;
+      const grown = Math.abs(box.width - size) > size * 0.12;
+      size = box.width;
+      if (grown) {
+        grow();
+        /* The pieces are cut to the size she was. */
+        endBurst();
       }
+      place = placePuff(size, box.left - stageBox.left, box.top - stageBox.top);
+      centerX = place.x + stageBox.left + window.scrollX;
+      centerY = place.y + stageBox.top + window.scrollY;
 
-      mascot!.style.left = `${box.left - stageBox.left}px`;
-      mascot!.style.top = `${box.top - stageBox.top}px`;
-      mascot!.style.width = `${box.width}px`;
-      mascot!.style.height = `${box.height}px`;
-
-      /* Page coordinates avoid a layout read on every pointer event. */
-      mascotCenterPageX = box.left + window.scrollX + box.width / 2;
-      mascotCenterPageY = box.top + window.scrollY + box.height / 2;
-      if (pointerActive) aimAt(lastPointerClientX, lastPointerClientY);
-
-      const advance = measureAdvance(ink!);
-      cellAspect = advance / CELL_LINE_RATIO;
-      cellWidth = Math.sqrt(
-        (box.width * box.height * cellAspect) / cellBudget,
-      );
-      fontSize = cellWidth / advance;
-      cellHeight = fontSize * CELL_LINE_RATIO;
-      cols = Math.max(8, Math.floor(box.width / cellWidth));
-      rows = Math.max(8, Math.floor(box.height / cellHeight));
-
-      for (const layer of [ink!, accent!]) {
-        layer.style.fontSize = `${fontSize}px`;
-        layer.style.lineHeight = `${cellHeight}px`;
-      }
-      dirty = true;
+      pixelRatio =
+        effort < 1
+          ? 1
+          : Math.min(window.devicePixelRatio || 1, PIXEL_RATIO_LIMIT);
+      const across = size * (1 + 2 * MARGIN);
+      mascot!.width = mascot!.height = Math.round(across * pixelRatio);
+      mascot!.style.width = mascot!.style.height = `${across}px`;
+      mascot!.style.left = `${left}px`;
+      mascot!.style.top = `${top}px`;
+      mascot!.hidden = burst !== null;
+      if (burst) sizeBlast();
+      draw();
     }
 
-    function draw(now: number) {
-      const time = (now - started) / 1000;
-      const still = reduceMotion.matches;
-
-      if (!still) {
-        const elapsed =
-          lastDraw === 0 ? frameIntervalMs / 1000 : (now - lastDraw) / 1000;
-        const step = Math.min(elapsed, 0.1);
-        const yawDelta = targetYaw - lookYaw;
-        const pitchDelta = targetPitch - lookPitch;
-
-        const targetEyeYaw = Math.max(
-          -EYE_YAW_LIMIT,
-          Math.min(EYE_YAW_LIMIT, yawDelta),
-        );
-        const targetEyePitch = Math.max(
-          -EYE_PITCH_LIMIT,
-          Math.min(EYE_PITCH_LIMIT, pitchDelta),
-        );
-        const eyeEase = 1 - Math.exp(-EYE_RESPONSE * step);
-        eyeYaw += (targetEyeYaw - eyeYaw) * eyeEase;
-        eyePitch += (targetEyePitch - eyePitch) * eyeEase;
-
-        const bodyEase = 1 - Math.exp(-BODY_RESPONSE * step);
-        lookYaw += yawDelta * bodyEase;
-        lookPitch += pitchDelta * bodyEase;
-
-        const pointerEase = 1 - Math.exp(-POINTER_RESPONSE * step);
-        pointerEngagement +=
-          ((pointerActive ? 1 : 0) - pointerEngagement) * pointerEase;
-        squash *= Math.exp(-9 * elapsed);
-      }
-      lastDraw = now;
-
-      const sway = still
-        ? 0
-        : Math.sin(time * SWAY_SPEED) *
-          SWAY_AMPLITUDE *
-          (1 - pointerEngagement * 0.8);
-      const startedRender = performance.now();
-      const frame = renderPuff(
-        cols,
-        rows,
-        cellAspect,
-        {
-          time: still ? 1.2 : time,
-          bob: still ? 0 : Math.sin(time * BOB_SPEED) * BOB_AMPLITUDE,
-          squash,
-          blink: still ? 1 : blinkAt(time),
-          gazeX: still ? 0 : (eyeYaw / EYE_YAW_LIMIT) * EYE_GAZE_X,
-          gazeY: still ? 0 : (-eyePitch / EYE_PITCH_LIMIT) * EYE_GAZE_Y,
-        },
-        { yaw: lookYaw + sway, pitch: lookPitch },
-      );
-
-      ink!.textContent = frame.ink;
-      accent!.textContent = frame.accent;
-      lastInk = frame.ink;
-      lastAccent = frame.accent;
-
-      const cost = performance.now() - startedRender;
-      if (++framesDrawn > WARMUP_FRAMES && cellBudget > MIN_CELLS) {
-        slowFrames = cost > RENDER_BUDGET_MS ? slowFrames + 1 : 0;
-        if (slowFrames >= SLOW_FRAMES_BEFORE_STEP) {
-          cellBudget = Math.max(MIN_CELLS, Math.round(cellBudget * QUALITY_STEP));
-          slowFrames = 0;
-          resize();
-        }
-      }
+    function sizeBlast() {
+      blast!.width = Math.round(stage!.clientWidth * pixelRatio);
+      blast!.height = Math.round(stage!.clientHeight * pixelRatio);
     }
 
+    // ---- Time.
     function tick(now: number) {
-      if (stampMode) {
-        frameHandle = 0;
-        return;
-      }
-      frameHandle = requestAnimationFrame(tick);
-      if (suspendedRef.current) {
-        wasSuspended = true;
-        return;
-      }
-      if (wasSuspended) {
-        wasSuspended = false;
-        dirty = true;
-        lastDraw = 0;
-      }
-      if (!onScreen || document.hidden || cols === 0) return;
-
-      if (reduceMotion.matches && !dirty) return;
-      if (now - lastFrame < frameIntervalMs) return;
-
+      frame = requestAnimationFrame(tick);
+      const elapsed = now - lastFrame;
+      /* Things that fly need every frame there is, on a phone as well. */
+      if (elapsed < (burst ? FRAME_MS : frameMs) - 2 || !motion) return;
       lastFrame = now;
-      dirty = false;
-      draw(now);
-    }
 
-    function queueResize() {
-      if (resizeFrameHandle !== 0) return;
-      resizeFrameHandle = requestAnimationFrame(() => {
-        resizeFrameHandle = 0;
-        resize();
-      });
-    }
-
-    function startStampPad(clientX: number, clientY: number): boolean {
-      if (stampMode) return true;
-      const source = captureStampSource();
-      if (!source || !configureStampCanvas()) return false;
-
-      stampSource = source;
-      stampMode = true;
-      stampCanvas!.hidden = false;
-      mascot!.style.left = "0";
-      mascot!.style.top = "0";
-      mascot!.style.width = `${source.width}px`;
-      mascot!.style.height = `${source.height}px`;
-      mascot!.style.opacity = "0.24";
-      mascot!.style.transformOrigin = "50% 50%";
-      mascot!.style.zIndex = "1";
-
-      for (const print of INITIAL_PRINTS) {
-        enqueueStamp(print.x, print.y, print.scale, print.opacity);
-      }
-      redrawStamps();
-      if (!reduceMotion.matches) {
-        stampCanvas!.animate(
-          [
-            { opacity: 0 },
-            { opacity: 0.9, offset: 0.34 },
-            { opacity: 0.45, offset: 0.58 },
-            { opacity: 1 },
-          ],
-          { duration: 260, easing: "steps(3, end)" },
-        );
-      }
-
-      stage!.dataset.puffMode = "stamp-pad";
-      stage!.setAttribute(
-        "aria-label",
-        "Puff stamp pad: tap, click, or drag through the hero to print ASCII copies.",
-      );
-      cancelAnimationFrame(frameHandle);
-      frameHandle = 0;
-      positionStampPreview(clientX, clientY);
-      return true;
-    }
-
-    function onPointerMove(event: PointerEvent) {
-      if (suspendedRef.current) return;
-      if (event.pointerType === "touch") return;
-      lastPointerClientX = event.clientX;
-      lastPointerClientY = event.clientY;
-      pointerSeen = true;
-
-      if (stampMode) {
-        const x = event.clientX + window.scrollX - stampPageLeft;
-        const y = event.clientY + window.scrollY - stampPageTop;
-        const inside =
-          x >= 0 && x <= stampWidth && y >= 0 && y <= stampHeight;
-        queueStampPreview();
-        const dragSpacing = Math.max(
-          48,
-          (stampSource?.width ?? 0) * STAMP_PREVIEW_SCALE * 0.32,
-        );
-        if (
-          isStamping &&
-          inside &&
-          Math.hypot(
-            event.clientX - lastStampedClientX,
-            event.clientY - lastStampedClientY,
-          ) >= dragSpacing
-        ) {
-          stampAtPointer(event.clientX, event.clientY);
+      if (writing.length > 0) {
+        const tip = penTip(writing);
+        if (tip) aimAt(tip.x, tip.y);
+        else {
+          writing.length = 0;
+          /* The last stroke comes down on her ear. */
+          motion.land();
+          lookAround();
         }
+      }
+
+      motion.step(elapsed / 1000);
+      if (burst) {
+        burst.step(elapsed / 1000);
+        if (burst.over) endBurst();
+        draw();
         return;
       }
+      if (motion.moved() * placePuff(size).radius >= LEAST_MOVE) draw();
 
-      aimAt(event.clientX, event.clientY);
-      pointerActive = true;
+      if (elapsed < 250) slowFrames += elapsed > SLOW_FRAME_MS ? 1 : -slowFrames;
+      if (slowFrames >= SLOW_FRAMES_BEFORE_STEP && effort > LEAST_EFFORT) {
+        slowFrames = 0;
+        effort *= EFFORT_STEP;
+        grow();
+        resize();
+      }
+    }
+
+    function play() {
+      cancelAnimationFrame(frame);
+      frame = 0;
+      if (stillPreferred.matches) draw();
+      else if (onScreen && !document.hidden) {
+        lastFrame = performance.now();
+        frame = requestAnimationFrame(tick);
+      }
+    }
+
+    /** Less motion, or more again: either way she starts out in one piece. */
+    function onPreference() {
+      endBurst();
+      play();
+    }
+
+    // ---- What happens around her.
+    function lookAround() {
+      if (pointer) aimAt(pointer.x, pointer.y);
+      else motion?.look(null);
     }
 
     function aimAt(clientX: number, clientY: number) {
-      const centerX = mascotCenterPageX - window.scrollX;
-      const centerY = mascotCenterPageY - window.scrollY;
-      targetYaw = lookAngle(
-        clientX - centerX,
-        centerX,
-        window.innerWidth - centerX,
-        LOOK_YAW,
-      );
-      targetPitch = lookAngle(
-        clientY - centerY,
-        centerY,
-        window.innerHeight - centerY,
-        LOOK_PITCH,
-      );
+      if (burst) {
+        burst.look(onHer(clientX, clientY));
+        return;
+      }
+      const x = centerX - window.scrollX;
+      const y = centerY - window.scrollY;
+      motion?.look({
+        x: lookAngle(clientX - x, x, window.innerWidth - x, 1),
+        y: lookAngle(clientY - y, y, window.innerHeight - y, 1),
+      });
     }
 
-    /* Scrolling moves Puff under a still pointer; keep looking at it. */
-    function onScroll() {
-      if (stampMode || !pointerActive || suspendedRef.current) return;
-      aimAt(lastPointerClientX, lastPointerClientY);
+    /** A point on the screen in body radii from her middle, `y` upwards. */
+    function onHer(clientX: number, clientY: number) {
+      const { radius } = placePuff(size);
+      return {
+        x: (clientX + window.scrollX - centerX) / radius,
+        y: -(clientY + window.scrollY - centerY) / radius,
+      };
+    }
+
+    function touches(clientX: number, clientY: number): boolean {
+      const { x, y } = onHer(clientX, clientY);
+      return Math.hypot(x, y) < 1.15;
+    }
+
+    function onPointerMove(event: PointerEvent) {
+      const from = pointer;
+      pointer = { x: event.clientX, y: event.clientY };
+      if (stillPreferred.matches) return;
+      if (writing.length === 0) aimAt(event.clientX, event.clientY);
+      if (!from) return;
+      const before = onHer(from.x, from.y);
+      const after = onHer(event.clientX, event.clientY);
+      const by = [after.x - before.x, after.y - before.y] as const;
+      if (burst) burst.stir(after.x, after.y, ...by);
+      else if (touches(event.clientX, event.clientY)) {
+        motion?.stroke(after.x, after.y, ...by);
+      }
     }
 
     function onPointerDown(event: PointerEvent) {
-      if (suspendedRef.current) return;
-      if (!stampMode || event.button !== 0) {
-        return;
+      if (!event.isPrimary) return;
+      if (event.pointerType !== "mouse") {
+        pointer = { x: event.clientX, y: event.clientY };
+        aimAt(event.clientX, event.clientY);
       }
-      if (stampAtPointer(event.clientX, event.clientY)) {
-        /* The hero becomes a pad in this mode; do not select headline text
-           underneath it while the visitor drags a run of prints. */
-        if (event.pointerType !== "touch") event.preventDefault();
-        isStamping = event.pointerType !== "touch";
-      }
+      if (event.button !== 0 || onControl(event.target)) return;
+      pressed = { x: event.clientX, y: event.clientY };
     }
 
-    function stopStamping() {
-      isStamping = false;
-    }
-
-    function onStageClick(event: MouseEvent) {
-      if (suspendedRef.current) return;
-      if (stampMode || !lastInk) return;
-
-      const box = mascot!.getBoundingClientRect();
-      const col = Math.floor((event.clientX - box.left) / cellWidth);
-      const row = Math.floor((event.clientY - box.top) / cellHeight);
-      if (col < 0 || col >= cols || row < 0 || row >= rows) return;
-
-      const textIndex = row * (cols + 1) + col;
-      if (lastInk[textIndex] === " " && lastAccent[textIndex] === " ") return;
-
-      squash = Math.min(1, squash + 0.32);
-      easterEggClicks++;
+    /* Taps are read from the pointer, because Safari on a phone only sends a
+       click to things it takes for controls. */
+    function onPointerUp(event: PointerEvent) {
+      const wandered =
+        pressed && Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y);
       if (
-        easterEggClicks >= EASTER_EGG_CLICKS &&
-        !startStampPad(event.clientX, event.clientY)
+        wandered !== null &&
+        wandered < TAP_REACH &&
+        !burst &&
+        touches(event.clientX, event.clientY) &&
+        motion?.poke()
       ) {
-        easterEggClicks = EASTER_EGG_CLICKS - 1;
+        startBurst();
       }
+      release(event);
     }
 
-    function resetPointer() {
-      stopStamping();
-      if (stampMode) {
-        cancelAnimationFrame(previewFrameHandle);
-        previewFrameHandle = 0;
-        mascot!.style.visibility = "hidden";
-        return;
-      }
-      targetYaw = REST_YAW;
-      targetPitch = 0;
-      pointerActive = false;
+    function release(event: PointerEvent) {
+      pressed = null;
+      /* A lifted finger leaves nothing to look at. */
+      if (event.pointerType !== "mouse") leave();
+    }
+
+    function leave() {
+      pressed = null;
+      pointer = null;
+      if (burst) burst.look(null);
+      else motion?.look(null);
     }
 
     function onPointerOut(event: PointerEvent) {
-      if (event.relatedTarget === null) resetPointer();
+      if (event.relatedTarget === null) leave();
     }
 
-    const onMotionPreferenceChange = () => {
-      if (!stampMode) dirty = true;
-    };
+    function onScroll() {
+      const moved = window.scrollY - lastScrollY;
+      lastScrollY = window.scrollY;
+      if (!onScreen || stillPreferred.matches) return;
+      motion?.gust(0, moved * 0.02);
+      if (pointer && writing.length === 0) aimAt(pointer.x, pointer.y);
+    }
 
-    const observer = new ResizeObserver(queueResize);
-    observer.observe(stage);
-    observer.observe(anchor);
-    const visibility = new IntersectionObserver(
-      ([entry]) => {
-        onScreen = entry.isIntersecting;
-      },
-      { rootMargin: "120px" },
-    );
-    visibility.observe(stage);
+    // ---- One poke too many.
+    function startBurst() {
+      const paper = cover.getBoundingClientRect();
+      const topLeft = onHer(paper.left, stage!.getBoundingClientRect().top);
+      const bottomRight = onHer(paper.right, paper.bottom);
+      burst = createPuffBurst({
+        coat: coat!,
+        motion: motion!,
+        effort,
+        room: {
+          left: topLeft.x,
+          right: bottomRight.x,
+          top: topLeft.y,
+          bottom: bottomRight.y,
+        },
+        /* Fluff comes to lie on the buttons, too. */
+        ledges: [...cover.querySelectorAll("a")].map((link) => {
+          const { left, right, top } = link.getBoundingClientRect();
+          const { x, y } = onHer(left, top);
+          return { left: x, right: onHer(right, top).x, y };
+        }),
+        onBang: () => {
+          if (!stillPreferred.matches) cover.dataset.puffBang = "";
+        },
+      });
+      stage!.dataset.puffMode = "burst";
+      mascot!.hidden = true;
+      blast!.hidden = false;
+      sizeBlast();
+      if (stillPreferred.matches) {
+        /* One picture of it, and then she is back. */
+        while (burst.age < STILL_AT) burst.step(1 / 60);
+        stillTimer = window.setTimeout(() => {
+          endBurst();
+          draw();
+        }, STILL_FOR_MS);
+      }
+      draw();
+    }
+
+    function endBurst() {
+      if (!burst) return;
+      window.clearTimeout(stillTimer);
+      burst = null;
+      motion?.calm();
+      lookAround();
+      delete stage!.dataset.puffMode;
+      delete cover.dataset.puffBang;
+      mascot!.hidden = false;
+      blast!.hidden = true;
+      /* A canvas as big as the cover is worth giving back. */
+      blast!.width = blast!.height = 0;
+    }
+
+    const resized = new ResizeObserver(resize);
+    resized.observe(stage);
+    resized.observe(anchor);
+    const seen = new IntersectionObserver(([entry]) => {
+      onScreen = entry!.isIntersecting;
+      play();
+    });
+    seen.observe(anchor);
 
     resize();
-    window.addEventListener("pointermove", onPointerMove, { passive: true });
+    play();
+    const passive = { passive: true };
+    window.addEventListener("pointermove", onPointerMove, passive);
     window.addEventListener("pointerdown", onPointerDown);
-    window.addEventListener("pointerup", stopStamping, { passive: true });
-    window.addEventListener("pointercancel", stopStamping, { passive: true });
-    window.addEventListener("pointerout", onPointerOut, { passive: true });
-    window.addEventListener("blur", resetPointer);
-    window.addEventListener("resize", queueResize, { passive: true });
-    window.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("click", onStageClick);
-    reduceMotion.addEventListener("change", onMotionPreferenceChange);
-    frameHandle = requestAnimationFrame(tick);
+    window.addEventListener("pointerup", onPointerUp, passive);
+    window.addEventListener("pointercancel", release, passive);
+    window.addEventListener("pointerout", onPointerOut, passive);
+    window.addEventListener("blur", leave);
+    window.addEventListener("scroll", onScroll, passive);
+    document.addEventListener("visibilitychange", play);
+    stillPreferred.addEventListener("change", onPreference);
 
     return () => {
-      cancelAnimationFrame(frameHandle);
-      cancelAnimationFrame(resizeFrameHandle);
-      cancelAnimationFrame(previewFrameHandle);
-      observer.disconnect();
-      visibility.disconnect();
+      cancelAnimationFrame(frame);
+      resized.disconnect();
+      seen.disconnect();
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("pointerdown", onPointerDown);
-      window.removeEventListener("pointerup", stopStamping);
-      window.removeEventListener("pointercancel", stopStamping);
+      window.removeEventListener("pointerup", onPointerUp);
+      window.removeEventListener("pointercancel", release);
       window.removeEventListener("pointerout", onPointerOut);
-      window.removeEventListener("blur", resetPointer);
-      window.removeEventListener("resize", queueResize);
+      window.removeEventListener("blur", leave);
       window.removeEventListener("scroll", onScroll);
-      window.removeEventListener("click", onStageClick);
-      reduceMotion.removeEventListener("change", onMotionPreferenceChange);
-
-      mascot.style.visibility = "";
-      mascot.style.opacity = "";
-      mascot.style.transform = "";
-      mascot.style.transformOrigin = "";
-      mascot.style.zIndex = "";
-      stampCanvas.hidden = true;
-      if (initialAriaLabel === null) stage.removeAttribute("aria-label");
-      else stage.setAttribute("aria-label", initialAriaLabel);
-      delete stage.dataset.puffMode;
-      delete stage.dataset.puffStampCount;
+      document.removeEventListener("visibilitychange", play);
+      stillPreferred.removeEventListener("change", onPreference);
+      endBurst();
+      delete anchor.dataset.puffLive;
     };
   }, [anchorId]);
 
@@ -757,29 +488,12 @@ export function PuffScene({
     <div
       ref={stageRef}
       role="img"
-      aria-hidden={suspended || undefined}
-      aria-label="HAM's mascot: a small round creature covered in fur, with a loop of red marker curling off its head."
-      className={`overflow-hidden select-none ${className ?? ""}`}
+      aria-label="Puff, HAM's round furry mascot, with two dark eyes and a red marker loop curling from her head."
+      className={`pointer-events-none select-none ${className ?? ""}`}
     >
-      <canvas
-        ref={stampCanvasRef}
-        hidden
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 h-full w-full"
-      />
-      {/* The two text layers stay live before discovery and become the preview. */}
-      <div ref={mascotRef} className="pointer-events-none absolute">
-        <pre
-          ref={inkRef}
-          aria-hidden="true"
-          className="font-mono absolute inset-0 m-0 text-ink"
-        />
-        <pre
-          ref={accentRef}
-          aria-hidden="true"
-          className="font-mono absolute inset-0 m-0 text-decorative-red"
-        />
-      </div>
+      {/* Shown once it is in its place, so that nothing jumps. */}
+      <canvas ref={mascotRef} hidden className="absolute" />
+      <canvas ref={blastRef} hidden className="absolute inset-0 h-full w-full" />
     </div>
   );
 }

@@ -5,6 +5,8 @@
 **Target Area**: New Puffcade game route `/puffcade/suipuff`, its engine, leaderboard stack, and catalog entry
 **Primary Existing Code**: `src/app/puffcade/flappy-puff/flappy-puff-game.tsx`, `src/lib/puff/game.ts`, `src/lib/puff/print-run-leaderboard.ts`, `src/components/puffcade-game-picker.tsx`
 
+Since 2026-12-25 Puff is drawn by `src/lib/puff/draw.ts` and `sprite.ts`; where this plan says `render.ts`, it means the character-art renderer they replaced.
+
 ## 1. Document authority
 
 This document is the source of truth for Suipuff implementation. Work must follow the behavior, boundaries, and acceptance criteria below.
@@ -118,7 +120,7 @@ Pure TypeScript, no DOM. Mirrors `game.ts`/`snake.ts` conventions:
 
 ### 5.5 Catalog
 
-One new `GAME_LISTINGS` entry in `puffcade-game-picker.tsx`: title `Suipuff`, detail `ASCII arcade · 1 player`, one-line description, static `renderPuff` card art (squashed, looking-up pose).
+One new `GAME_LISTINGS` entry in `puffcade-game-picker.tsx`: title `Suipuff`, detail `Arcade · 1 player`, one-line description, and a drawn scene of the tray from `puffcade-scenes.tsx`.
 
 ## 6. Accessibility
 

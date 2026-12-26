@@ -5,6 +5,7 @@ import {
   MemberPageV2ProjectCard,
   resolveMemberPageProject,
 } from "./MemberPageV2Project";
+import { MemberPageV2Section } from "./MemberPageV2Section";
 
 interface MemberPageV2FeaturedProjectProps {
   block: FeaturedProjectBlock;
@@ -21,30 +22,29 @@ export function MemberPageV2FeaturedProject({
   if (!resolved) return null;
 
   const showcaseLayout = layout === "showcase";
+  const spread = block.variant === "spread" && !showcaseLayout;
 
   return (
-    <section
-      aria-labelledby={`featured-${block.id}`}
+    <MemberPageV2Section
+      block={block}
+      // Beside the profile the block is the page's opening picture, and says so.
+      defaultHeading={showcaseLayout ? "Showcase" : undefined}
+      measure={spread ? undefined : "medium"}
       data-featured-project-layout={layout}
     >
-      <h2
-        id={`featured-${block.id}`}
-        className="text-xs font-bold tracking-[0.18em] text-muted uppercase"
-      >
-        {showcaseLayout ? "Showcase" : "Featured project"}
-      </h2>
-      <div className="mt-4">
-        <MemberPageV2ProjectCard
-          project={resolved}
-          assetMetadata={assetMetadata}
-          variant="featured"
-          artworkPlacement={
-            showcaseLayout || block.variant === "artwork-first"
-              ? "before"
-              : "after"
-          }
-        />
-      </div>
-    </section>
+      <MemberPageV2ProjectCard
+        project={resolved}
+        assetMetadata={assetMetadata}
+        presentation={spread ? "spread" : "card"}
+        artworkPlacement={
+          showcaseLayout || block.variant !== "card" ? "before" : "after"
+        }
+        artworkSizes={
+          spread
+            ? "(min-width: 90rem) 44rem, (min-width: 52rem) 48vw, 88vw"
+            : "(min-width: 64rem) 52rem, 88vw"
+        }
+      />
+    </MemberPageV2Section>
   );
 }

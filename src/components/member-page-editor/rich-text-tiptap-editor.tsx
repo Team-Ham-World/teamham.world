@@ -13,6 +13,23 @@ import {
   type RichTextDoc,
 } from "@/lib/members/v2/document";
 
+import {
+  EDITOR_CONTROL,
+  EDITOR_HINT,
+  EDITOR_INPUT,
+  EDITOR_LABEL,
+  FieldError,
+} from "./editor-controls";
+import {
+  AlignIcon,
+  BoldIcon,
+  BulletsIcon,
+  ItalicIcon,
+  LinksIcon,
+  NumbersIcon,
+  ParagraphIcon,
+  QuoteIcon,
+} from "./editor-icons";
 import type { RichTextEditorProps } from "./rich-text-editor-lazy";
 import {
   canonicalRichTextToTipTapJson,
@@ -30,20 +47,13 @@ const EMPTY_EDITOR_DOC: JSONContent = {
   content: [{ type: "paragraph" }],
 };
 
-const TOOLBAR_CONTROL =
-  "inline-flex min-h-11 min-w-11 items-center justify-center border-2 border-ink bg-surface px-3 py-2 text-sm font-bold text-ink transition-[transform,background-color,color,box-shadow] hover:-translate-y-0.5 hover:bg-ink hover:text-paper active:translate-x-0.5 active:translate-y-0.5 disabled:cursor-not-allowed disabled:border-muted disabled:bg-paper disabled:text-muted disabled:hover:translate-y-0 disabled:hover:bg-paper disabled:hover:text-muted motion-reduce:transform-none motion-reduce:transition-none";
-
 /*
  * The pressed look is stated as `aria-pressed:` variants rather than as plain
- * utilities appended to the class list. Appending `bg-ink text-paper` put two
- * same-specificity rules in play against the base `bg-surface text-ink`, and
- * Tailwind's own emission order settled each one separately: surface won the
- * background, paper won the text, and an active button came out near-white on
- * near-white. Every variant here carries the attribute selector, so the
- * pressed state wins on specificity and no ordering can undo it.
+ * utilities appended to the class list: the attribute selector wins on
+ * specificity, so no ordering in the generated stylesheet can undo it.
  */
-const ACTIVE_TOOLBAR_STATE =
-  "aria-pressed:bg-ink aria-pressed:text-paper aria-pressed:shadow-[3px_3px_0_0_var(--color-interactive-blue)] aria-pressed:hover:bg-interactive-blue aria-pressed:hover:text-paper";
+const TOOLBAR_CONTROL =
+  "grid size-11 shrink-0 place-items-center text-ink transition-colors focus-visible:z-10 focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-interactive-blue not-disabled:hover:bg-paper disabled:cursor-not-allowed disabled:text-muted disabled:opacity-60 aria-pressed:bg-ink aria-pressed:text-paper aria-pressed:hover:bg-ink";
 
 interface ToolbarState {
   paragraph: boolean;
@@ -280,39 +290,25 @@ export function RichTextTipTapEditor({
 
   return (
     <div className="min-w-0">
-      <RichTextToolbar editor={editor} state={toolbarState} />
-
       <div
-        className={`mt-3 min-w-0 overflow-hidden border-2 bg-paper ${
-          validationMessage ? "border-decorative-red" : "border-ink"
+        className={`min-w-0 border bg-surface has-[.ProseMirror:focus-visible]:outline-3 has-[.ProseMirror:focus-visible]:outline-interactive-blue ${
+          validationMessage ? "border-2 border-decorative-red" : "border-ink/55"
         }`}
       >
+        <RichTextToolbar editor={editor} state={toolbarState} />
         <EditorContent editor={editor} />
       </div>
 
-      <p id={hintId} className="mt-3 text-sm leading-relaxed text-muted">
-        Use paragraphs, H2 or H3 headings, bold, italic, links, lists, quotes,
-        and left, center, or right text alignment.
-        Empty text stays here until it is ready and does not autosave.
+      <p id={hintId} className={EDITOR_HINT}>
+        Select words to make them a link. Empty text is not saved.
       </p>
-      <p
-        id={errorId}
-        aria-live="polite"
-        className={
-          validationMessage
-            ? "mt-3 flex items-start gap-2 border-l-4 border-decorative-red pl-2 text-sm font-bold text-ink"
-            : "sr-only"
-        }
-      >
+      <div id={errorId} aria-live="polite">
         {validationMessage ? (
-          <>
-            <span aria-hidden="true" className="text-decorative-red">&#9888;</span>
-            <span>{validationMessage}</span>
-          </>
+          <FieldError message={validationMessage} />
         ) : (
-          "Rich text is valid."
+          <p className="sr-only">Rich text is valid.</p>
         )}
-      </p>
+      </div>
     </div>
   );
 }
@@ -350,85 +346,104 @@ function RichTextToolbar({
   }
 
   return (
-    <div>
+    <div className="sticky top-0 z-10 border-b border-ink/25 bg-surface">
       <div
         role="toolbar"
         aria-label="Rich text formatting"
-        className="flex max-w-full flex-wrap gap-2"
+        className="grid grid-cols-6"
       >
         <ToolbarButton
           label="Paragraph"
           active={state.paragraph}
           onPress={() => editor.chain().focus().setParagraph().run()}
-        />
+        >
+          <ParagraphIcon className="size-5" />
+        </ToolbarButton>
         <ToolbarButton
           label="H2"
+          title="Big heading"
           active={state.heading2}
           onPress={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
-        />
+        >
+          <span className="text-base font-bold">H2</span>
+        </ToolbarButton>
         <ToolbarButton
           label="H3"
+          title="Small heading"
           active={state.heading3}
           onPress={() => editor.chain().focus().toggleHeading({ level: 3 }).run()}
-        />
-        <ToolbarButton
-          label="Left"
-          ariaLabel="Align left"
-          active={state.align === "left"}
-          onPress={() => editor.chain().focus().unsetTextAlign().run()}
-        />
-        <ToolbarButton
-          label="Center"
-          ariaLabel="Align center"
-          active={state.align === "center"}
-          onPress={() => editor.chain().focus().setTextAlign("center").run()}
-        />
-        <ToolbarButton
-          label="Right"
-          ariaLabel="Align right"
-          active={state.align === "right"}
-          onPress={() => editor.chain().focus().setTextAlign("right").run()}
-        />
+        >
+          <span className="text-sm font-bold">H3</span>
+        </ToolbarButton>
         <ToolbarButton
           label="Bold"
           active={state.bold}
           onPress={() => editor.chain().focus().toggleBold().run()}
-        />
+        >
+          <BoldIcon className="size-5" />
+        </ToolbarButton>
         <ToolbarButton
           label="Italic"
           active={state.italic}
           onPress={() => editor.chain().focus().toggleItalic().run()}
-        />
-        <ToolbarButton
-          label="Bullets"
-          active={state.bulletList}
-          onPress={() => editor.chain().focus().toggleBulletList().run()}
-        />
-        <ToolbarButton
-          label="Numbers"
-          active={state.orderedList}
-          onPress={() => editor.chain().focus().toggleOrderedList().run()}
-        />
-        <ToolbarButton
-          label="Quote"
-          active={state.blockquote}
-          onPress={() => editor.chain().focus().toggleBlockquote().run()}
-        />
+        >
+          <ItalicIcon className="size-5" />
+        </ToolbarButton>
         <ToolbarButton
           label={state.link ? "Edit link" : "Add link"}
           active={state.link}
           disabled={!canEditLink}
           onPress={openLinkEditor}
-        />
+        >
+          <LinksIcon className="size-5" />
+        </ToolbarButton>
+        <ToolbarButton
+          label="Align left"
+          active={state.align === "left"}
+          onPress={() => editor.chain().focus().unsetTextAlign().run()}
+        >
+          <AlignIcon to="left" className="size-5" />
+        </ToolbarButton>
+        <ToolbarButton
+          label="Align center"
+          active={state.align === "center"}
+          onPress={() => editor.chain().focus().setTextAlign("center").run()}
+        >
+          <AlignIcon to="center" className="size-5" />
+        </ToolbarButton>
+        <ToolbarButton
+          label="Align right"
+          active={state.align === "right"}
+          onPress={() => editor.chain().focus().setTextAlign("right").run()}
+        >
+          <AlignIcon to="right" className="size-5" />
+        </ToolbarButton>
+        <ToolbarButton
+          label="Bullets"
+          active={state.bulletList}
+          onPress={() => editor.chain().focus().toggleBulletList().run()}
+        >
+          <BulletsIcon className="size-5" />
+        </ToolbarButton>
+        <ToolbarButton
+          label="Numbers"
+          active={state.orderedList}
+          onPress={() => editor.chain().focus().toggleOrderedList().run()}
+        >
+          <NumbersIcon className="size-5" />
+        </ToolbarButton>
+        <ToolbarButton
+          label="Quote"
+          active={state.blockquote}
+          onPress={() => editor.chain().focus().toggleBlockquote().run()}
+        >
+          <QuoteIcon className="size-5" />
+        </ToolbarButton>
       </div>
 
-      {!canEditLink ? (
-        <p className="mt-2 text-sm text-muted">Select words before adding a link.</p>
-      ) : null}
-
       {linkOpen ? (
-        <div className="mt-3 border-2 border-ink bg-surface p-3">
-          <label htmlFor={linkInputId} className="block text-sm font-bold text-ink">
+        <div className="border-t border-ink/25 bg-paper p-3">
+          <label htmlFor={linkInputId} className={EDITOR_LABEL}>
             HTTPS address
           </label>
           <input
@@ -439,7 +454,7 @@ function RichTextToolbar({
             value={linkValue}
             aria-invalid={linkError ? true : undefined}
             aria-describedby={linkError ? linkErrorId : undefined}
-            className="mt-2 min-h-11 w-full min-w-0 border-2 border-ink bg-paper px-3 py-2 text-ink outline-none focus:shadow-[3px_3px_0_0_var(--color-interactive-blue)]"
+            className={EDITOR_INPUT}
             onChange={(event) => {
               setLinkValue(event.target.value);
               if (linkError) setLinkError(null);
@@ -451,28 +466,21 @@ function RichTextToolbar({
               }
               if (event.key === "Escape") {
                 event.preventDefault();
+                event.stopPropagation();
                 setLinkOpen(false);
                 editor.commands.focus();
               }
             }}
           />
-          {linkError ? (
-            <p
-              id={linkErrorId}
-              className="mt-2 flex items-start gap-2 border-l-4 border-decorative-red pl-2 text-sm font-bold text-ink"
-            >
-              <span aria-hidden="true" className="text-decorative-red">&#9888;</span>
-              <span>{linkError}</span>
-            </p>
-          ) : null}
+          <FieldError id={linkErrorId} message={linkError ?? undefined} />
           <div className="mt-3 flex flex-wrap gap-2">
-            <button type="button" className={TOOLBAR_CONTROL} onClick={applyLink}>
+            <button type="button" className={EDITOR_CONTROL} onClick={applyLink}>
               Apply link
             </button>
             {state.link ? (
               <button
                 type="button"
-                className={TOOLBAR_CONTROL}
+                className={EDITOR_CONTROL}
                 onClick={() => {
                   editor.chain().focus().extendMarkRange("link").unsetLink().run();
                   setLinkOpen(false);
@@ -483,7 +491,7 @@ function RichTextToolbar({
             ) : null}
             <button
               type="button"
-              className={TOOLBAR_CONTROL}
+              className={EDITOR_CONTROL}
               onClick={() => {
                 setLinkOpen(false);
                 setLinkError(null);
@@ -501,28 +509,31 @@ function RichTextToolbar({
 
 function ToolbarButton({
   label,
-  ariaLabel,
+  title = label,
   active,
   disabled = false,
   onPress,
+  children,
 }: {
   label: string;
-  ariaLabel?: string;
+  title?: string;
   active: boolean;
   disabled?: boolean;
   onPress: () => void;
+  children: React.ReactNode;
 }) {
   return (
     <button
       type="button"
-      aria-label={ariaLabel ?? label}
+      aria-label={label}
+      title={title}
       aria-pressed={active}
       disabled={disabled}
-      className={`${TOOLBAR_CONTROL} ${ACTIVE_TOOLBAR_STATE}`}
+      className={`${TOOLBAR_CONTROL} w-full`}
       onMouseDown={(event) => event.preventDefault()}
       onClick={onPress}
     >
-      {label}
+      {children}
     </button>
   );
 }

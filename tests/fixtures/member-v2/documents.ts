@@ -103,6 +103,10 @@ export function minimalMemberPageDocument(): MemberPageDocumentV2 {
   };
 }
 
+/**
+ * A page as they were stored before looks, titles and the newer blocks
+ * existed. It has to keep parsing to exactly itself.
+ */
 export function canonicalMemberPageDocument(): MemberPageDocumentV2 {
   return {
     schemaVersion: 2,
@@ -248,6 +252,100 @@ export function canonicalMemberPageDocument(): MemberPageDocumentV2 {
         text: "Make the useful thing delightful.",
         attribution: "HAM Friend",
       },
+    ],
+  };
+}
+
+function picture(name: string) {
+  return { assetId: `asset-${name}`, alt: `Picture ${name}`, decorative: false } as const;
+}
+
+/** Every look, title and block that came after `canonicalMemberPageDocument`. */
+export function dressedMemberPageDocument(): MemberPageDocumentV2 {
+  const words: RichTextDoc = {
+    type: "doc",
+    content: [{ type: "paragraph", content: [{ type: "text", text: "Hello." }] }],
+  };
+  const page = canonicalMemberPageDocument();
+  return {
+    ...page,
+    frame: {
+      ...page.frame,
+      theme: { id: "midnight", accentId: "flamingo" },
+      tag: "Certified gremlin",
+      cover: picture("cover"),
+      look: {
+        header: "banner",
+        name: "cutout",
+        portrait: "polaroid",
+        cards: "stitched",
+        pattern: "confetti",
+        stickers: { portrait: "moon", name: "star", end: "ghost" },
+      },
+    },
+    blocks: [
+      { id: "text-card", type: "richText", heading: "Now", variant: "card", content: words },
+      { id: "text-columns", type: "richText", variant: "columns", content: words },
+      { id: "text-notebook", type: "richText", variant: "notebook", content: words },
+      {
+        id: "featured-spread",
+        type: "featuredProject",
+        heading: "What I am making",
+        variant: "spread",
+        project: { ...externalProject("released", "spread"), artwork: picture("project") },
+      },
+      {
+        id: "projects-grid",
+        type: "projectList",
+        heading: null,
+        variant: "grid",
+        projects: [
+          { id: "grid-1", project: externalProject("planning", "grid-1") },
+          { id: "grid-2", project: externalProject("paused", "grid-2") },
+        ],
+      },
+      {
+        id: "links-cards",
+        type: "additionalLinks",
+        heading: "Elsewhere",
+        variant: "cards",
+        links: [
+          { id: "card-1", label: "Shop", url: "https://shop.example", description: "Prints." },
+          { id: "card-2", label: "Devlog", url: "https://devlog.example", description: null },
+        ],
+      },
+      { id: "image-polaroid", type: "image", variant: "polaroid", image: picture("one"), caption: "Us." },
+      { id: "image-small", type: "image", variant: "small", image: picture("two"), caption: null },
+      ...(["collage", "polaroids"] as const).map((variant) => ({
+        id: `gallery-${variant}`,
+        type: "gallery" as const,
+        variant,
+        items: [1, 2, 3].map((index) => ({
+          id: `${variant}-${index}`,
+          image: picture(`${variant}-${index}`),
+          caption: index === 1 ? "The first one." : null,
+        })),
+      })),
+      { id: "callout-sticky", type: "calloutQuote", variant: "sticky", text: "Buy milk.", attribution: null },
+      { id: "callout-banner", type: "calloutQuote", variant: "banner", text: "Open for commissions.", attribution: null },
+      { id: "callout-pull", type: "calloutQuote", variant: "pull", text: "Small is good.", attribution: "Somebody" },
+      ...(["list", "tickets", "ranked"] as const).map((variant) => ({
+        id: `facts-${variant}`,
+        type: "facts" as const,
+        heading: `Facts as ${variant}`,
+        variant,
+        items: [
+          { id: `${variant}-1`, label: "Snack", value: "Salted plums" },
+          { id: `${variant}-2`, label: "Seat by the window", value: null },
+        ],
+      })),
+      ...(["squiggle", "cut", "stars", "rule"] as const).map((variant) => ({
+        id: `divider-${variant}`,
+        type: "divider" as const,
+        variant,
+      })),
+      { id: "puff-hello", type: "puff", variant: "hello", text: "Welcome in!" },
+      { id: "puff-asleep", type: "puff", variant: "asleep", text: null },
     ],
   };
 }

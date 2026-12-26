@@ -457,20 +457,23 @@ describe("rich-text lazy loading and accessible controls", () => {
       editorSource("rich-text-tiptap-editor.tsx"),
     ]);
 
-    expect(inspector).toContain('block.type === "richText"');
-    expect(inspector).toContain("<RichTextEditorLazy");
-    expect(addPanel).toContain('draft.kind === "richText"');
+    expect(inspector).toMatch(
+      /case "richText":\s*return \(\s*<RichTextEditorLazy/,
+    );
+    expect(inspector.match(/<RichTextEditorLazy/g)).toHaveLength(1);
+    expect(addPanel).toMatch(
+      /case "richText":\s*return \(\s*<RichTextEditorLazy/,
+    );
     expect(addPanel).toContain("content: null");
-    expect(addPanel).toContain("<RichTextEditorLazy");
+    expect(addPanel.match(/<RichTextEditorLazy/g)).toHaveLength(1);
     expect(editor).toContain('role="toolbar"');
     expect(editor).toContain('aria-label="Rich text formatting"');
     expect(editor).toContain("aria-pressed={active}");
-    expect(editor).toContain("min-h-11");
+    expect(editor).toContain("size-11");
     expect(editor).toContain('aria-live="polite"');
     expect(editor).toContain('"aria-invalid": "true"');
     expect(editor).toContain("setEditorInvalid(activeEditor, false)");
-    expect(editor).toContain("motion-reduce:transition-none");
-    expect(editor).toContain("Select words before adding a link.");
+    expect(editor).toContain("Select words to make them a link.");
     expect(editor).toContain("credential-free https:// address");
   });
 
@@ -484,15 +487,36 @@ describe("rich-text lazy loading and accessible controls", () => {
     // selector that outweighs the resting one.
     expect(editor).toContain("aria-pressed:bg-ink");
     expect(editor).toContain("aria-pressed:text-paper");
-    expect(editor).toContain(
-      "aria-pressed:shadow-[3px_3px_0_0_var(--color-interactive-blue)]",
-    );
+    // Hovering a pressed button must not hand its background back.
+    expect(editor).toContain("aria-pressed:hover:bg-ink");
     expect(editor).not.toMatch(/\$\{TOOLBAR_CONTROL\}\s+bg-ink/);
 
     // The state is on the element itself, not chosen between two class lists,
     // so what a pressed button looks like cannot drift from what it announces.
-    expect(editor).toContain(
-      "className={`${TOOLBAR_CONTROL} ${ACTIVE_TOOLBAR_STATE}`}",
-    );
+    expect(editor).toContain("aria-pressed={active}");
+    expect(editor).not.toMatch(/active\s*\?/);
+  });
+
+  it("names every tool in words, since the buttons only carry a sign", async () => {
+    const editor = await editorSource("rich-text-tiptap-editor.tsx");
+
+    for (const name of [
+      "Paragraph",
+      "H2",
+      "H3",
+      "Bold",
+      "Italic",
+      "Align left",
+      "Align center",
+      "Align right",
+      "Bullets",
+      "Numbers",
+      "Quote",
+    ]) {
+      expect(editor, name).toContain(`label="${name}"`);
+    }
+    expect(editor).toContain('label={state.link ? "Edit link" : "Add link"}');
+    expect(editor).toContain("aria-label={label}");
+    expect(editor).toContain("title={title}");
   });
 });

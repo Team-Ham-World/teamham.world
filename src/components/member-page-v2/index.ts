@@ -26,19 +26,33 @@ export type {
  * render through, and `MEMBER_PAGE_PUBLIC_IMAGE_SIZES` the public body's
  * viewport hints; the editor passes its own workbench hints instead.
  */
-export { MemberPageV2Frame } from "./frame/MemberPageV2Frame";
+export {
+  MEMBER_PAGE_ENTRIES_CLASS,
+  MEMBER_PAGE_ENTRY_CLASS,
+  MemberPageV2Sheet,
+} from "./MemberPageV2Sheet";
+export { MemberSticker } from "./MemberSticker";
+export {
+  MemberNameSample,
+  MemberPageV2Frame,
+  MemberPortraitSample,
+} from "./frame/MemberPageV2Frame";
+export {
+  MEMBER_CARD_SELECTOR,
+  MemberCardSample,
+} from "./blocks/MemberCardSample";
 export { MemberPageV2Body } from "./blocks/MemberPageV2Body";
 export { MemberPageV2EntryFrame } from "./blocks/MemberPageV2EntryFrame";
 export {
   MEMBER_PAGE_PUBLIC_IMAGE_SIZES,
-  MEMBER_PAGE_PUBLIC_ROW_COLUMN_PX,
+  MEMBER_PAGE_PUBLIC_ROW_COLUMN_SIZES,
   memberPageV2ImageSizesForPlacement,
   renderMemberPageV2LeafBlock,
 } from "./blocks/MemberPageV2LeafBlock";
 export type {
   MemberPageV2ImageSizes,
   MemberPageV2LeafContext,
-  MemberPageV2RowColumnPx,
+  MemberPageV2RowColumnSizes,
 } from "./blocks/MemberPageV2LeafBlock";
 export { MemberPageV2RichText } from "./blocks/MemberPageV2RichText";
 export { MemberPageV2FeaturedProject } from "./blocks/MemberPageV2FeaturedProject";
@@ -47,3 +61,6 @@ export { MemberPageV2AdditionalLinks } from "./blocks/MemberPageV2AdditionalLink
 export { MemberPageV2Image } from "./blocks/MemberPageV2Image";
 export { MemberPageV2Gallery } from "./blocks/MemberPageV2Gallery";
 export { MemberPageV2CalloutQuote } from "./blocks/MemberPageV2CalloutQuote";
+export { MemberPageV2Facts } from "./blocks/MemberPageV2Facts";
+export { MemberPageV2Divider } from "./blocks/MemberPageV2Divider";
+export { MemberPageV2Puff } from "./blocks/MemberPageV2Puff";

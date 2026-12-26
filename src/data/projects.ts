@@ -49,21 +49,6 @@ export interface Project {
   longDescription?: string;
 }
 
-/**
- * The disclosure content gate.
- *
- * A shelf entry only grows an expansion trigger when there is approved content
- * to reveal. An empty disclosure panel must never render.
- */
-export function hasExpandableContent(project: Project): boolean {
-  return Boolean(
-    project.longDescription ||
-      project.makers.length > 0 ||
-      project.links?.repository ||
-      project.links?.publicUrl,
-  );
-}
-
 export const PROJECTS: Project[] = [
   {
     slug: "pusoy",

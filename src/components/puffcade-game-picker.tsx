@@ -1,7 +1,14 @@
 import Link from "next/link";
+import type { ComponentType } from "react";
 
+import { ArrowRightIcon } from "@/components/icons";
 import { StatusStamp } from "@/components/project-visuals";
-import { renderPuff } from "@/lib/puff/render";
+import {
+  FlappyPuffScene,
+  PrintRunScene,
+  PuffdleScene,
+  SuipuffScene,
+} from "@/components/puffcade-scenes";
 
 /**
  * The Puffcade catalog. One metadata entry per real game; the card markup is
@@ -13,79 +20,34 @@ interface PuffcadeGameListing {
   href: string;
   detail: string;
   description: string;
-  /** Static ASCII preview settings; artwork stays decorative. */
-  art: {
-    cols: number;
-    rows: number;
-    cellAspect: number;
-    pose: Parameters<typeof renderPuff>[3];
-    view: Parameters<typeof renderPuff>[4];
-  };
+  /** What the game looks like, at a glance. Decorative. */
+  Scene: ComponentType;
 }
 
 const GAME_LISTINGS: PuffcadeGameListing[] = [
   {
     title: "Flappy Puff",
     href: "/puffcade/flappy-puff",
-    detail: "ASCII arcade · 1 player",
+    detail: "Arcade · 1 player",
     description:
       "Flap through toner-stack openings and keep the print run going.",
-    art: {
-      cols: 42,
-      rows: 28,
-      cellAspect: 0.6 / 0.74,
-      pose: {
-        time: 1.2,
-        bob: 0,
-        squash: 0,
-        blink: 1,
-        gazeX: 0.045,
-        gazeY: 0,
-      },
-      view: { yaw: 0.42, pitch: 0 },
-    },
+    Scene: FlappyPuffScene,
   },
   {
     title: "Puff Print Run",
     href: "/puffcade/puff-print-run",
-    detail: "ASCII arcade · 1 player",
+    detail: "Arcade · 1 player",
     description:
       "Collect each letter in order. Finish the word to pull the proof and shorten your trail.",
-    art: {
-      cols: 42,
-      rows: 28,
-      cellAspect: 0.6 / 0.74,
-      pose: {
-        time: 2.1,
-        bob: 0,
-        squash: 0,
-        blink: 1,
-        gazeX: 0.1,
-        gazeY: 0.06,
-      },
-      view: { yaw: 0.18, pitch: 0.1 },
-    },
+    Scene: PrintRunScene,
   },
   {
     title: "Suipuff",
     href: "/puffcade/suipuff",
-    detail: "ASCII arcade · 1 player",
+    detail: "Arcade · 1 player",
     description:
       "Drop Puffs into the tray. Matching pairs merge into bigger Puffs — just keep the pile under the line.",
-    art: {
-      cols: 42,
-      rows: 28,
-      cellAspect: 0.6 / 0.74,
-      pose: {
-        time: 2.7,
-        bob: 0,
-        squash: 0.3,
-        blink: 1,
-        gazeX: 0.02,
-        gazeY: 0.09,
-      },
-      view: { yaw: 0.05, pitch: -0.12 },
-    },
+    Scene: SuipuffScene,
   },
   {
     title: "Puffdle",
@@ -93,71 +55,44 @@ const GAME_LISTINGS: PuffcadeGameListing[] = [
     detail: "Word puzzle · Daily + unlimited",
     description:
       "Decode a five-letter word in six guesses. Solve the daily puzzle or keep playing in unlimited mode.",
-    art: {
-      cols: 42,
-      rows: 28,
-      cellAspect: 0.6 / 0.74,
-      pose: {
-        time: 0.8,
-        bob: 0,
-        squash: 0,
-        blink: 1,
-        gazeX: -0.08,
-        gazeY: -0.04,
-      },
-      view: { yaw: -0.28, pitch: 0.06 },
-    },
+    Scene: PuffdleScene,
   },
 ];
 
 function PuffcadeGameCard({ listing }: Readonly<{ listing: PuffcadeGameListing }>) {
-  const art = renderPuff(
-    listing.art.cols,
-    listing.art.rows,
-    listing.art.cellAspect,
-    listing.art.pose,
-    listing.art.view,
-  );
+  const { Scene } = listing;
 
   return (
     <Link
       href={listing.href}
       prefetch={false}
       aria-label={`Play ${listing.title}`}
-      className="grid w-full cursor-pointer gap-6 border-2 border-ink bg-surface p-5 text-left shadow-[6px_6px_0_0_var(--color-ink)] transition-[transform,background-color,box-shadow] hover:-translate-y-0.5 hover:bg-paper active:translate-x-1 active:translate-y-1 active:shadow-none sm:gap-8 sm:p-7"
+      className="member-card group grid h-full w-full grid-rows-[auto_1fr] border-2 border-ink bg-surface text-left"
     >
       <span
         aria-hidden="true"
-        className="flex min-h-52 items-center justify-center overflow-hidden border-2 border-ink bg-paper p-3"
+        className="block overflow-hidden border-b-2 border-ink bg-paper"
       >
-        <span className="grid">
-          <span className="font-mono col-start-1 row-start-1 whitespace-pre text-[0.42rem] leading-[0.74] text-ink sm:text-[0.5rem]">
-            {art.ink}
-          </span>
-          <span className="font-mono col-start-1 row-start-1 whitespace-pre text-[0.42rem] leading-[0.74] text-decorative-red sm:text-[0.5rem]">
-            {art.accent}
-          </span>
-        </span>
+        <Scene />
       </span>
 
-      <span className="min-w-0">
+      <span className="flex min-w-0 flex-col p-5 sm:p-7">
         <span className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3 pb-1">
-          <span className="font-display text-3xl leading-tight sm:text-4xl">
-            {listing.title}
-          </span>
+          <span className="font-display text-heading">{listing.title}</span>
           <StatusStamp status="playable" />
         </span>
 
-        <span className="mt-3 block text-xs font-bold tracking-[0.18em] text-muted uppercase">
+        <span className="mt-2 block font-bold text-muted">
           {listing.detail}
         </span>
 
-        <span className="mt-5 block max-w-prose leading-relaxed text-muted">
+        <span className="mt-4 block max-w-prose leading-relaxed text-muted">
           {listing.description}
         </span>
 
-        <span className="mt-6 inline-flex items-center gap-2 font-bold text-interactive-blue underline decoration-2 underline-offset-4">
-          Play <span aria-hidden="true">&#8594;</span>
+        <span className="mt-auto inline-flex items-center gap-2 pt-6 font-bold text-interactive-blue">
+          Play
+          <ArrowRightIcon className="size-5 transition-transform duration-300 ease-paper group-hover:translate-x-1" />
         </span>
       </span>
     </Link>
@@ -166,7 +101,7 @@ function PuffcadeGameCard({ listing }: Readonly<{ listing: PuffcadeGameListing }
 
 export function PuffcadeGamePicker() {
   return (
-    <div className="mt-12 grid max-w-5xl gap-8 md:grid-cols-2">
+    <div className="mt-14 grid gap-7 sm:mt-20 md:grid-cols-2 lg:gap-9">
       {GAME_LISTINGS.map((listing) => (
         <PuffcadeGameCard key={listing.href} listing={listing} />
       ))}

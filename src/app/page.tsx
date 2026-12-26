@@ -1,103 +1,41 @@
+import { HomeCover } from "@/components/home-cover";
 import { MemberDirectory } from "@/components/member-directory";
-import { PuffExperience } from "@/components/puff-experience";
-
-import { SiteFooter } from "@/components/site-footer";
 import { ProjectShelf } from "@/components/project-shelf";
+import { PuffPrint } from "@/components/puff-print";
+import { SiteFooter } from "@/components/site-footer";
+import { Squiggle } from "@/components/squiggle";
 
 /*
  * Single-page hub. Simple, one-use static sections stay inline here rather than
- * being fragmented into components that would each have exactly one caller —
- * the hero's only extracted part is the mascot, which has to be a client island
- * because it animates.
+ * being fragmented into components that would each have exactly one caller. The
+ * cover is the exception: its composition is a stylesheet of its own.
  */
 export default function Home() {
   return (
     <>
-      <main className="mx-auto w-full max-w-5xl flex-1 px-5 pb-16 sm:px-8">
-        {/*
-         * The hero is exactly one viewport tall, less the header above it, so
-         * the mascot is the whole of the first impression and the shelf begins
-         * on the first scroll.
-         */}
-        <section className="flex min-h-[calc(100svh-var(--nav-height))] flex-col overflow-hidden pb-6">
-          <div className="relative flex flex-1 flex-col gap-6 overflow-hidden pt-8 lg:grid lg:grid-cols-[1fr_1.1fr] lg:items-center lg:gap-10 lg:pt-0">
-            <PuffExperience
-              anchorId="home-puff-anchor"
-              className="pointer-events-none absolute inset-0 z-10"
-            />
+      <main id="main" className="flex-1">
+        <HomeCover />
 
-            <div className="max-w-2xl">
-              {/* Torn-tag eyebrow. Both halves are facts stated further down the
-                  page: a private group, whose shelf is the public part. */}
-              <p className="inline-flex -rotate-1 items-center border-2 border-ink bg-surface px-3 py-1 text-[0.7rem] font-bold tracking-[0.18em] text-ink uppercase shadow-[3px_3px_0_0_var(--color-ink)] sm:text-xs">
-                Private group &#183; public shelf
-              </p>
-
-              <h1 className="font-display mt-7 text-4xl leading-[1.15] sm:text-5xl lg:text-[3.4rem]">
-                HAM is a group of friends who make things on the internet.
-              </h1>
-            </div>
-
-            {/*
-             * `min-h-0` is load-bearing on the phone layout: a flex item's
-             * default minimum is its content, and without this the stage
-             * refuses to shrink and pushes the scroll cue off the viewport the
-             * hero is supposed to fit inside.
-             */}
-            <div
-              id="home-puff-anchor"
-              className="flex min-h-0 flex-1 flex-col justify-center lg:h-[70svh] lg:flex-none"
-              aria-hidden="true"
-            />
-          </div>
-
-          <p className="mt-4 flex shrink-0 items-baseline gap-3 text-sm font-bold tracking-[0.16em] text-muted uppercase">
-            {/*
-             * Baseline alignment keeps the cue on the first line when the label
-             * wraps; the 1px lift optically centers the arrow against the
-             * all-caps label, since the glyph carries ink below the baseline and
-             * the capitals do not. Offset via `top` because the nudge animation
-             * owns `transform`.
-             */}
-            <span
-              aria-hidden="true"
-              className="animate-nudge relative -top-px inline-block text-base"
-            >
-              &#8595;
-            </span>
-            Here&#8217;s what we&#8217;re working on.
-          </p>
-        </section>
-
+        <div className="page-shell">
         <section
           id="things"
           aria-labelledby="things-heading"
-          className="mt-16 sm:mt-24"
+          className="scroll-mt-10 pt-16 sm:pt-24"
         >
-          <h2
-            id="things-heading"
-            className="font-display relative inline-block text-3xl sm:text-4xl"
-          >
-            Things
-            {/* Hand-drawn underline — decorative accent, carries no meaning. */}
-            <svg
-              aria-hidden="true"
-              viewBox="0 0 120 8"
-              preserveAspectRatio="none"
-              className="absolute -bottom-2 left-0 h-2 w-full text-decorative-red"
+          <div className="flex flex-wrap items-end justify-between gap-x-10 gap-y-6">
+            <h2
+              id="things-heading"
+              className="font-display relative w-fit text-title"
             >
-              <path
-                d="M2 5 C 26 1, 42 8, 64 4 S 100 2, 118 6"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="3"
-                strokeLinecap="round"
-                vectorEffect="non-scaling-stroke"
-              />
-            </svg>
-          </h2>
+              Things
+              <Squiggle />
+            </h2>
+            <p className="text-lead text-muted">
+              Here&#8217;s what we&#8217;re working on.
+            </p>
+          </div>
 
-          <div className="mt-12">
+          <div className="mt-14 sm:mt-20">
             <ProjectShelf />
           </div>
         </section>
@@ -112,15 +50,15 @@ export default function Home() {
         <section
           id="whats-this"
           aria-labelledby="whats-this-heading"
-          className="mt-20 max-w-2xl sm:mt-28"
+          className="mt-28 grid gap-x-10 gap-y-8 sm:mt-40 lg:grid-cols-12 lg:gap-x-16"
         >
           <h2
             id="whats-this-heading"
-            className="font-display text-3xl sm:text-4xl"
+            className="font-display text-title lg:col-span-5"
           >
             What&#8217;s this?
           </h2>
-          <p className="mt-6 text-lg leading-relaxed text-muted">
+          <p className="max-w-[60ch] text-lead text-muted lg:col-span-7">
             HAM is a private group of friends. We hang out in our own Discord
             and build things when someone has an idea and other people show up.
             This page is our public shelf, but the things on it are for HAM
@@ -128,9 +66,20 @@ export default function Home() {
             this website, and there&#8217;s nothing to buy.
           </p>
         </section>
+        </div>
       </main>
 
-      <SiteFooter />
+      <SiteFooter>
+        {/* Puff looks over the cut edge, so the page ends on a face. */}
+        <div
+          aria-hidden="true"
+          className="page-shell pointer-events-none absolute inset-x-0 bottom-full -mb-3 flex justify-end sm:-mb-4"
+        >
+          <div className="h-32 overflow-hidden sm:h-[10.5rem]">
+            <PuffPrint pose="peek" className="w-44 sm:w-56" />
+          </div>
+        </div>
+      </SiteFooter>
     </>
   );
 }

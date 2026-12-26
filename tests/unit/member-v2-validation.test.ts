@@ -49,7 +49,6 @@ function exactHttpsUrl(length: number): string {
 describe("member V2 document validation", () => {
   it("parses a canonical document covering every block, variant, status, and social", () => {
     const doc = canonicalMemberPageDocument();
-    expect(doc.blocks).toHaveLength(MAX_BLOCKS);
     expect(parseMemberPageDocumentV2(doc)).toEqual({ success: true, doc });
 
     const artworkFirst = canonicalMemberPageDocument();
@@ -396,15 +395,18 @@ describe("member V2 document validation", () => {
     expect(MAX_FEATURED_PROJECT_BLOCKS).toBe(1);
     expect(MIN_GALLERY_ITEMS).toBe(2);
 
-    const tooManyBlocks = canonicalMemberPageDocument() as unknown as Record<string, unknown>;
-    (tooManyBlocks.blocks as unknown[]).push({
-      id: "block-13",
-      type: "calloutQuote",
-      variant: "note",
-      text: "Too many",
-      attribution: null,
+    const callouts = (count: number) => ({
+      ...minimalMemberPageDocument(),
+      blocks: Array.from({ length: count }, (_, index) => ({
+        id: `callout-${index}`,
+        type: "calloutQuote",
+        variant: "note",
+        text: "One more",
+        attribution: null,
+      })),
     });
-    expectFailure(tooManyBlocks, ["blocks"]);
+    expect(parseMemberPageDocumentV2(callouts(MAX_BLOCKS)).success).toBe(true);
+    expectFailure(callouts(MAX_BLOCKS + 1), ["blocks"]);
 
     const duplicateFeatured = minimalMemberPageDocument() as unknown as Record<string, unknown>;
     duplicateFeatured.blocks = [0, 1].map((index) => ({
@@ -645,19 +647,19 @@ describe("member V2 document validation", () => {
       );
     });
 
-    it("accepts six rows as twelve leaves and rejects a thirteenth leaf", () => {
-      const sixRows = Array.from({ length: 6 }, (_, index) =>
+    it("counts both blocks of every row and rejects one past the limit", () => {
+      const fullRows = Array.from({ length: MAX_BLOCKS / 2 }, (_, index) =>
         rowEntry(`left-${index}`, `right-${index}`),
       );
-      const doc = docWithEntries(sixRows);
+      const doc = docWithEntries(fullRows);
       expect(parseMemberPageDocumentV2(doc)).toEqual({ success: true, doc });
 
       expectFailure(
-        docWithEntries([...sixRows, calloutEntry("thirteenth")]),
+        docWithEntries([...fullRows, calloutEntry("one-more")]),
         ["blocks"],
       );
       expectFailure(
-        docWithEntries([...sixRows.slice(0, 5), rowEntry("l", "r"), rowEntry("m", "n")]),
+        docWithEntries([...fullRows.slice(1), rowEntry("l", "r"), rowEntry("m", "n")]),
         ["blocks"],
       );
     });

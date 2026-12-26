@@ -16,6 +16,9 @@ const PUFF_SECRET_SEQUENCE = [
   "Enter",
 ] as const;
 
+/** Where Puff stands on the cover, once the live one has taken over. */
+const LIVE_PUFF = "#home-puff-anchor[data-puff-live]";
+
 test.describe("Puffcade", () => {
   test.beforeEach(async () => {
     await skipUnlessAppUp();
@@ -273,7 +276,7 @@ test.describe("Puffcade", () => {
     page,
   }) => {
     await page.goto("/");
-    await expect(page.locator('[role="img"] pre').first()).not.toBeEmpty();
+    await expect(page.locator(LIVE_PUFF)).toBeVisible();
 
     for (const key of PUFF_SECRET_SEQUENCE) {
       await page.keyboard.press(key);
@@ -285,11 +288,13 @@ test.describe("Puffcade", () => {
     ).toBeVisible();
   });
 
-  test("keeps logo progress feedback and navigates after five clicks", async ({
+  test("counts clicks on the wordmark and navigates after five", async ({
     page,
   }) => {
     await page.goto("/");
-    const logo = page.getByRole("link", { name: /HAM.*home/ });
+    // Puff is brought to life by the same client code that listens to the mark.
+    await expect(page.locator(LIVE_PUFF)).toBeVisible();
+    const logo = page.locator("[data-puff-launcher]");
 
     await logo.click();
     await expect(page).toHaveURL(/\/$/);
@@ -1070,15 +1075,17 @@ test.describe("Suipuff", () => {
     await page.goto("/puffcade/suipuff");
 
     const game = page.locator('[data-arcade-shell="fullscreen"]');
-    // A non-zero canvas backing size proves mount effects (and input
-    // listeners) are live.
-    await expect
-      .poll(() =>
-        game
-          .locator("[data-suipuff-canvas]")
-          .evaluate((el) => (el as HTMLCanvasElement).width),
-      )
-      .toBeGreaterThan(0);
+    // A canvas that has been sized proves mount effects (and input listeners)
+    // are live. Until then it has the 300 pixels every canvas starts with.
+    const ready = () =>
+      expect
+        .poll(() =>
+          game
+            .locator("[data-suipuff-canvas]")
+            .evaluate((el) => (el as HTMLCanvasElement).width),
+        )
+        .not.toBe(300);
+    await ready();
     await game.getByRole("button", { name: /start dropping/i }).click();
 
     await page.keyboard.press("Escape");
@@ -1093,9 +1100,7 @@ test.describe("Suipuff", () => {
 
     // From the ready screen, Escape leaves the game entirely.
     await page.goto("/puffcade/suipuff");
-    await expect(
-      game.getByRole("button", { name: /start dropping/i }),
-    ).toBeVisible();
+    await ready();
     await page.keyboard.press("Escape");
     await expect(page).toHaveURL(/\/puffcade$/);
     await expect(

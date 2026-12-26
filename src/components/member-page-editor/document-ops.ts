@@ -1,4 +1,5 @@
 import type {
+  HeadedMemberBlock,
   MemberBlock,
   MemberBlockRow,
   MemberBlockRowRatio,
@@ -42,6 +43,9 @@ export const BLOCK_TYPE_LABELS: Record<MemberBlock["type"], string> = {
   gallery: "Gallery",
   calloutQuote: "Callout or quote",
   embed: "Embed",
+  facts: "Facts",
+  divider: "Divider",
+  puff: "Puff",
 };
 
 const ROW_LABEL = "Two-block row";
@@ -532,11 +536,34 @@ export function replaceBlock(
   };
 }
 
+/**
+ * Changes some of the frame. A key set to `undefined` is taken out, which is
+ * how an optional choice goes back to its default: the validator does not
+ * accept a key without a value.
+ */
 export function updateFrame(
   document: MemberPageDocumentV2,
   patch: Partial<MemberPageDocumentV2["frame"]>,
 ): MemberPageDocumentV2 {
-  return { ...document, frame: { ...document.frame, ...patch } };
+  const frame = { ...document.frame, ...patch };
+  for (const key of ["tag", "cover", "look"] as const) {
+    if (frame[key] === undefined) delete frame[key];
+  }
+  return { ...document, frame };
+}
+
+/**
+ * Sets the title above a block: words of its own, `null` for no title, or
+ * `undefined` for whatever that kind of block shows by itself.
+ */
+export function withBlockHeading<T extends HeadedMemberBlock>(
+  block: T,
+  heading: string | null | undefined,
+): T {
+  const next = { ...block };
+  if (heading === undefined || heading?.trim() === "") delete next.heading;
+  else next.heading = heading;
+  return next;
 }
 
 export function canMoveBlock(

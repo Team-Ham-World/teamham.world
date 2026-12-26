@@ -1,7 +1,8 @@
 # Member Page Personalization V2 Specification
 
 **Document Status**: READY FOR IMPLEMENTATION
-**Last Updated**: 2026-08-25
+**Last Updated**: 2026-12-25
+**Extended by**: [Member Page Looks](MEMBER_PAGE_LOOKS_SPEC.md), [Adjustable Rows](MEMBER_PAGE_ADJUSTABLE_ROWS_IMPLEMENTATION.md)
 **Route**: `teamham.world/m/<slug>`
 **Scope**: Member-owned content, personalization, editing, uploads, publication, and moderation for database-backed HAM member pages.
 
@@ -31,6 +32,10 @@ The original specification remains a historical record of V1. Unless this docume
 V2 replaces ordinary administrator-controlled publication with owner-controlled publish and unpublish actions. Administrator publication controls remain only as a temporary legacy bridge for non-pilot pages and must be removed from the V2 path. V2 administrator moderation is the takedown-and-hold workflow defined below.
 
 The words **must**, **must not**, **required**, and **may** are normative. Sections explicitly labeled **Implementation guidance** describe the preferred architecture without changing the product requirements.
+
+### 1.1 Extensions
+
+[Member Page Looks](MEMBER_PAGE_LOOKS_SPEC.md) (2026-12-25) widens what members can choose: more themes, header layouts, name, portrait and card styles, patterns, stickers, a cover, block titles, new blocks and up to 24 of them. Where a section below was changed by it, a note says so and the newer document applies. The principle in §6.4 is unchanged: a page stores the ID of a reviewed look, never a style.
 
 ## 2. Goals and non-goals
 
@@ -174,6 +179,8 @@ The public renderer owns spacing, breakpoints, card geometry, shadow offsets, al
 
 ### 6.2 Editable frame content
 
+> Extended on 2026-12-25: see [Member Page Looks](MEMBER_PAGE_LOOKS_SPEC.md) §3 for the stamp text, the cover and the look.
+
 The complete editable frame is part of the draft/published document:
 
 - display name;
@@ -189,6 +196,8 @@ The short summary is the only member-authored description used by `/members`, th
 Website and supported socials remain fixed profile-frame fields even when an **Additional links** block exists. The links block is for other destinations and cannot move or replace the structural website/social treatment.
 
 ### 6.3 Launch themes and accents
+
+> Extended on 2026-12-25: see [Member Page Looks](MEMBER_PAGE_LOOKS_SPEC.md) §3 for the ten themes added since, four of them dark.
 
 The launch theme IDs are:
 
@@ -215,6 +224,8 @@ The existing Paper tokens are the only exact color values established by current
 No exact color is specified here for Newsprint, Blueprint, Riso, or their proposed accents. Their reviewed token table is a required implementation artifact.
 
 ### 6.4 Design containment
+
+> Extended on 2026-12-25: see [Member Page Looks](MEMBER_PAGE_LOOKS_SPEC.md). Pattern, header layout, name, portrait and card style are now closed, reviewed choices.
 
 V2 provides no member controls for:
 
@@ -338,6 +349,8 @@ type MemberProjectRef =
 
 ### 7.6 Block field shapes
 
+> Extended on 2026-12-25: see [Member Page Looks](MEMBER_PAGE_LOOKS_SPEC.md) §4 for the added looks and blocks; the types in `src/lib/members/v2/document.ts` are current.
+
 The launch block payloads use these closed shapes. `null` is used instead of omitted optional member-authored text where shown so editor and server normalization remain deterministic.
 
 ```ts
@@ -414,7 +427,7 @@ type CalloutQuoteBlock = {
 
 ### 8.1 Page-level limits
 
-- A body contains zero to 12 blocks. Attempts to add, duplicate, restore, or save a thirteenth block must fail visibly.
+- A body contains zero to 24 blocks (12 before 2026-12-25). Attempts to add, duplicate, restore, or save one more must fail visibly.
 - The block array is flat and its stored order is the public reading order.
 - Blocks cannot contain other member blocks. There are no member-authored columns, nested sections, free grids, or breakpoint controls.
 - A page may contain at most one `featuredProject` block.
@@ -422,6 +435,8 @@ type CalloutQuoteBlock = {
 - A page may store at most 20 **ready** assets. The optional portrait is included. Reusing one asset ID in more than one valid location does not consume another stored-asset slot.
 
 ### 8.2 Launch blocks
+
+> Extended on 2026-12-25: see [Member Page Looks](MEMBER_PAGE_LOOKS_SPEC.md) §4 for the full list.
 
 | Block | Required content | Launch variants and rules |
 |---|---|---|
@@ -462,6 +477,8 @@ Variants are closed enums. They may select only reviewed public components and s
 - The add-block control, publication controls, and autosave state remain discoverable without requiring hover.
 
 ### 9.3 Mobile editor
+
+> Extended on 2026-12-25: see [Member Page Looks](MEMBER_PAGE_LOOKS_SPEC.md) §6. The mode control is now **Edit / Design / Preview**, and tablets use the same sheets as phones.
 
 - Full editing is supported on mobile; mobile is not preview-only.
 - A persistent **Edit / Preview** mode control lets the owner switch between interaction with editing chrome and an unobstructed draft preview.
@@ -812,7 +829,7 @@ After the gate passes, enable the V2 editor for all assigned owners. Remove the 
 ### 16.1 Public rendering and bundles
 
 - Published pages are server-rendered from validated `published_doc` data.
-- The 12-block and 20-ready-asset ceilings bound page and editor complexity.
+- The 24-block and 20-ready-asset ceilings bound page and editor complexity.
 - Ready asset metadata supplies intrinsic dimensions to prevent layout shift.
 - Public pages load no editor, TipTap, sortable, upload, inspector, or autosave JavaScript for visitors.
 - Owner editor/preview responses are private and no-store.
@@ -827,6 +844,8 @@ After the gate passes, enable the V2 editor for all assigned owners. Remove the 
 - Public asset cache keys are based on immutable asset IDs. Cache invalidation/tagging must still revoke shared-cache authorization when the page becomes non-public.
 
 ### 16.3 Directory and homepage projection
+
+> Extended on 2026-12-25: see [Member Page Looks](MEMBER_PAGE_LOOKS_SPEC.md) §8. The projection now also carries the palette and the portrait.
 
 - `/members`, the homepage member preview, and `/api/members` include only currently published pages.
 - Their data remains the minimal projection: `slug`, published `displayName`, and published optional `blurb`/summary.
@@ -861,7 +880,7 @@ After the gate passes, enable the V2 editor for all assigned owners. Remove the 
 - Paper migration preserves current appearance and content.
 - Newsprint, Blueprint, and Riso are light themes with finite curated accents and documented contrast evidence.
 - No payload can introduce arbitrary colors, fonts, CSS, layout, shadows, tilts, background images, HTML, Markdown, embeds, or animation controls.
-- A valid page contains no more than 12 flat ordered blocks and no more than one featured project.
+- A valid page contains no more than 24 ordered blocks and no more than one featured project.
 
 ### 17.3 Editor and accessibility
 
@@ -946,7 +965,7 @@ The feature flag must be enforced on the server. A client flag must not grant ed
 
 ## 20. Out of scope for V1 personalization
 
-- Nightshift or any other dark theme.
+- Nightshift or any other dark theme (four dark themes were added on 2026-12-25).
 - Nested blocks, sections as layout containers, member-defined columns, or a free grid.
 - Custom hex colors, fonts, CSS, HTML, JavaScript, spacing, shadows, tilts, radii, or breakpoints.
 - Video, audio, iframes, third-party embeds, live URL previews, or remote image hotlinking.

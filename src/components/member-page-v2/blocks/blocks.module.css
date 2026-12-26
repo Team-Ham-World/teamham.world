@@ -1,0 +1,1273 @@
+/*
+ * Everything a block is made of.
+ *
+ * Blocks answer to their own width (`@container block`), so the same gallery
+ * works across a page, in half a row and in the canvas of the editor. Cards,
+ * pictures and embeds all read `data-cards` from the sheet around them: that
+ * one choice decides how every piece of paper on the page is made.
+ */
+
+/* ---- Section and title ----------------------------------------------------- */
+
+.section {
+  container: block / inline-size;
+  width: 100%;
+  min-width: 0;
+}
+
+/*
+ * Text and lists keep a comfortable line. Pictures and grids use the page.
+ * Everything starts at the page's left edge until there is so much room that
+ * a column in the middle looks meant, not missed by a finger's width.
+ */
+.section[data-measure="reading"] {
+  max-width: 44rem;
+}
+
+.section[data-measure="medium"] {
+  max-width: 56rem;
+}
+
+.section[data-measure="small"] {
+  max-width: 24rem;
+}
+
+:is([data-header="centered"], [data-header="card"], [data-header="banner"])
+  .section[data-measure="small"] {
+  margin-inline: auto;
+}
+
+@container page (min-width: 54rem) {
+  :is([data-header="centered"], [data-header="card"], [data-header="banner"])
+    .section[data-measure] {
+    margin-inline: auto;
+  }
+}
+
+/* The sidebar has already narrowed the page; only running text needs more. */
+[data-header="sidebar"]
+  .section[data-measure]:not([data-measure="small"], [data-text-variant="plain"]) {
+  max-width: none;
+}
+
+.content {
+  min-width: 0;
+}
+
+/*
+ * Beside the profile, and under a poster, a page has two columns. Blocks that
+ * do not need the whole width keep to them: the title hangs in the first, the
+ * words start where the block beside the profile starts. A block that is
+ * already in one of those columns, or in half a row, stays as it is.
+ */
+@container page (min-width: 54rem) {
+  :is([data-header="classic"], [data-header="poster"])
+    .section[data-measure]:not(
+      [data-header-slot] *,
+      [data-member-row-ratio] *
+    ) {
+    display: grid;
+    max-width: none;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    column-gap: var(--column-gap);
+  }
+
+  :is([data-header="classic"], [data-header="poster"])
+    .section[data-measure]:not(
+      [data-header-slot] *,
+      [data-member-row-ratio] *
+    )
+    > .content {
+    grid-column: 2;
+  }
+
+  :is([data-header="classic"], [data-header="poster"])
+    .section[data-measure="reading"]:not(
+      [data-header-slot] *,
+      [data-member-row-ratio] *
+    )
+    > .content {
+    max-width: 46rem;
+  }
+
+  :is([data-header="classic"], [data-header="poster"])
+    .section[data-measure="small"]:not(
+      [data-header-slot] *,
+      [data-member-row-ratio] *
+    )
+    > .content {
+    max-width: 24rem;
+  }
+}
+
+.title {
+  margin-bottom: clamp(1.1rem, 0.85rem + 1.2cqi, 1.75rem);
+  font-size: clamp(1.5rem, 1.12rem + 2.2cqi, 2.25rem);
+  letter-spacing: -0.02em;
+  line-height: 1.08;
+  overflow-wrap: anywhere;
+}
+
+/* ---- Paper ------------------------------------------------------------------ */
+
+.card {
+  position: relative;
+  min-width: 0;
+  border: 2px solid var(--color-border);
+  background: var(--color-surface);
+  padding: clamp(1.15rem, 0.8rem + 1.9cqi, 2.25rem);
+  box-shadow: 5px 5px 0 0 var(--print-shadow);
+}
+
+[data-cards="flat"] .card {
+  box-shadow: none;
+}
+
+[data-cards="stitched"] .card {
+  border-width: 1px;
+  outline: 2px dashed color-mix(in srgb, var(--color-border) 55%, transparent);
+  outline-offset: -0.6rem;
+  padding: calc(clamp(1.15rem, 0.8rem + 1.9cqi, 2.25rem) + 0.45rem);
+  box-shadow: none;
+}
+
+[data-cards="taped"] .card {
+  border: 1px solid color-mix(in srgb, var(--color-border) 22%, transparent);
+  box-shadow: 0.3rem 0.8rem 1.6rem -0.9rem rgb(28 26 23 / 55%);
+}
+
+[data-cards="taped"] .card::before,
+[data-cards="taped"] .picture::before {
+  position: absolute;
+  z-index: 1;
+  top: -0.8rem;
+  left: 50%;
+  width: clamp(4rem, 26%, 7rem);
+  height: 1.5rem;
+  background: repeating-linear-gradient(
+    -55deg,
+    color-mix(in srgb, var(--color-decorative-red) 60%, transparent) 0 0.45rem,
+    color-mix(in srgb, var(--color-decorative-red) 46%, transparent) 0.45rem 0.9rem
+  );
+  clip-path: polygon(
+    0 0, 4% 16%, 1% 32%, 4.5% 50%, 0.5% 68%, 4% 84%, 0.5% 100%,
+    99% 100%, 96% 84%, 100% 66%, 96.5% 48%, 100% 32%, 96% 16%, 99.5% 0
+  );
+  content: "";
+  pointer-events: none;
+  transform: translateX(-50%) rotate(-2deg);
+}
+
+[data-cards="open"] .card {
+  border-width: 3px 0 0;
+  background: none;
+  padding-inline: 0;
+  padding-bottom: 0;
+  box-shadow: none;
+}
+
+/* ---- Pictures ---------------------------------------------------------------- */
+
+.picture {
+  position: relative;
+}
+
+/*
+ * No picture is allowed to be taller than about one screen. The cap sits on
+ * the picture and its caption together, so the two never drift apart.
+ */
+.figure,
+.stack > figure {
+  width: 100%;
+  max-width: calc(var(--shape, 1) * var(--tallest));
+  margin-inline: auto;
+}
+
+/* Pages that hold everything to a left edge hold their pictures to it too. */
+:is([data-header="classic"], [data-header="poster"], [data-header="sidebar"])
+  :is(.figure, .stack > figure) {
+  margin-inline: 0 auto;
+}
+
+.image {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.picture > .image {
+  border: 2px solid var(--color-border);
+  box-shadow: 5px 5px 0 0 var(--print-shadow);
+}
+
+[data-cards="flat"] .picture > .image {
+  box-shadow: none;
+}
+
+[data-cards="stitched"] .picture {
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  outline: 2px dashed color-mix(in srgb, var(--color-border) 55%, transparent);
+  outline-offset: -0.5rem;
+  padding: 0.95rem;
+}
+
+[data-cards="stitched"] .picture > .image,
+[data-cards="taped"] .picture > .image,
+[data-cards="open"] .picture > .image {
+  border: 0;
+  box-shadow: none;
+}
+
+[data-cards="taped"] .picture > .image {
+  box-shadow: 0.3rem 0.8rem 1.6rem -0.9rem rgb(28 26 23 / 65%);
+}
+
+.caption {
+  margin-top: 1.1rem;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  color: var(--color-muted);
+  overflow-wrap: anywhere;
+}
+
+/* An instant photo keeps its white paper whatever the page is printed on. */
+.polaroid {
+  background: #fffdf6;
+  padding: 0.85rem 0.85rem 1.1rem;
+  box-shadow:
+    0 0 0 1px rgb(28 26 23 / 18%),
+    0.35rem 0.8rem 1.6rem -0.7rem rgb(28 26 23 / 55%);
+  transform: rotate(-1.4deg);
+}
+
+.polaroid > .image {
+  aspect-ratio: 1;
+  object-fit: cover;
+}
+
+.polaroidCaption {
+  display: block;
+  min-height: 2.6rem;
+  margin-top: 0.9rem;
+  font-size: 0.9375rem;
+  line-height: 1.35;
+  text-align: center;
+  color: #1c1a17;
+  overflow-wrap: anywhere;
+}
+
+/* ---- Running text ------------------------------------------------------------- */
+
+.prose {
+  font-size: clamp(1.0625rem, 1rem + 0.35cqi, 1.1875rem);
+  line-height: 1.7;
+  overflow-wrap: break-word;
+}
+
+.prose > * + *,
+.prose li > * + *,
+.prose blockquote > * + * {
+  margin-top: 1.1em;
+}
+
+.prose h2 {
+  font-size: clamp(1.5rem, 1.12rem + 2.2cqi, 2.125rem);
+  letter-spacing: -0.02em;
+  line-height: 1.12;
+}
+
+.prose h3 {
+  font-size: clamp(1.25rem, 1.05rem + 1.1cqi, 1.5rem);
+  letter-spacing: -0.015em;
+  line-height: 1.2;
+}
+
+.prose > * + h2 {
+  margin-top: 1.5em;
+}
+
+.prose > * + h3 {
+  margin-top: 1.4em;
+}
+
+.prose > h2 + *,
+.prose > h3 + * {
+  margin-top: 0.6em;
+}
+
+.prose ul,
+.prose ol {
+  padding-left: 1.5em;
+}
+
+.prose ul {
+  list-style: disc;
+}
+
+.prose ol {
+  list-style: decimal;
+}
+
+.prose li::marker {
+  color: var(--color-decorative-red);
+  font-weight: 700;
+}
+
+.prose li + li {
+  margin-top: 0.45em;
+}
+
+.prose blockquote {
+  position: relative;
+  padding-left: 2.2em;
+  font-style: italic;
+  color: var(--color-muted);
+}
+
+.prose blockquote::before {
+  position: absolute;
+  top: 0.05em;
+  left: 0;
+  font-family: var(--font-display);
+  font-size: 3.2em;
+  font-style: normal;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--color-decorative-red);
+  content: "\201C";
+}
+
+/* Two newspaper columns, once there is room for two decent ones. */
+.prose[data-text="columns"] {
+  columns: 20rem 2;
+  column-gap: clamp(2rem, 5cqi, 4rem);
+  column-rule: 1px solid
+    color-mix(in srgb, var(--color-border) 35%, transparent);
+}
+
+.prose[data-text="columns"] h2,
+.prose[data-text="columns"] h3 {
+  break-after: avoid;
+}
+
+.prose[data-text="columns"] li,
+.prose[data-text="columns"] blockquote {
+  break-inside: avoid;
+}
+
+/*
+ * A page from a notebook. Every line of text sits on a ruled line, so all
+ * sizes and gaps here are whole multiples of the ruling.
+ */
+.notebook {
+  --rule: 2rem;
+
+  position: relative;
+  border: 2px solid var(--color-border);
+  background:
+    linear-gradient(
+      90deg,
+      transparent calc(clamp(2.1rem, 9cqi, 5rem) - 2px),
+      color-mix(in srgb, var(--color-decorative-red) 55%, transparent)
+        calc(clamp(2.1rem, 9cqi, 5rem) - 2px)
+        clamp(2.1rem, 9cqi, 5rem),
+      transparent clamp(2.1rem, 9cqi, 5rem)
+    ),
+    repeating-linear-gradient(
+      transparent 0 calc(var(--rule) - 1px),
+      color-mix(in srgb, var(--color-interactive-blue) 24%, transparent)
+        calc(var(--rule) - 1px) var(--rule)
+    ),
+    var(--color-surface);
+  padding: calc(var(--rule) * 1.5) clamp(1rem, 4cqi, 2.5rem)
+    calc(var(--rule) * 1.5) calc(clamp(2.1rem, 9cqi, 5rem) + clamp(0.8rem, 2.5cqi, 1.5rem));
+  box-shadow: 5px 5px 0 0 var(--print-shadow);
+}
+
+[data-cards="flat"] .notebook,
+[data-cards="open"] .notebook,
+[data-cards="stitched"] .notebook {
+  box-shadow: none;
+}
+
+.notebook .prose {
+  font-size: 1.0625rem;
+  line-height: var(--rule);
+  /* Letters rest on the line rather than hanging above it. */
+  transform: translateY(0.42rem);
+}
+
+.notebook .prose :is(h2, h3) {
+  font-size: 1.5rem;
+  line-height: var(--rule);
+}
+
+.notebook .prose h3 {
+  font-size: 1.25rem;
+}
+
+.notebook .prose * + *:is(p, h2, h3, ul, ol, blockquote, li) {
+  margin-top: var(--rule);
+}
+
+.notebook .prose li + li,
+.notebook .prose > h2 + *,
+.notebook .prose > h3 + * {
+  margin-top: 0;
+}
+
+/* ---- Projects ------------------------------------------------------------------ */
+
+.project {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: clamp(1.15rem, 0.8rem + 1.6cqi, 2.25rem);
+  align-content: start;
+}
+
+/*
+ * Artwork keeps its shape. A tall picture stands on a mat instead of pushing
+ * the words it belongs to off the screen.
+ */
+.artwork {
+  border: 2px solid var(--color-border);
+  background: color-mix(in srgb, var(--color-ink) 9%, var(--color-paper));
+}
+
+.artwork > .image {
+  max-height: 30rem;
+  object-fit: contain;
+}
+
+.projectHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+}
+
+.projectName {
+  min-width: 0;
+  font-size: clamp(1.375rem, 1.1rem + 1.5cqi, 2rem);
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+}
+
+.projectType {
+  /* Room for the pen stroke that hangs below a status stamp. */
+  margin-top: 0.8rem;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  color: var(--color-muted);
+}
+
+.projectWords {
+  margin-top: 0.85rem;
+  max-width: 62ch;
+  line-height: 1.6;
+  color: var(--color-muted);
+  overflow-wrap: anywhere;
+}
+
+.projectLinks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.5rem;
+  margin-top: 1.35rem;
+}
+
+.sourceLink {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+}
+
+.projects {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: clamp(1.75rem, 1.2rem + 2cqi, 3rem);
+}
+
+@container block (min-width: 44rem) {
+  .project[data-project-presentation="stacked"],
+  .project[data-project-presentation="spread"] {
+    grid-template-columns: minmax(0, 6fr) minmax(0, 7fr);
+    align-items: center;
+  }
+
+  .project[data-project-presentation="spread"] {
+    grid-template-columns: minmax(0, 7fr) minmax(0, 6fr);
+  }
+
+  /* A long list turns every other card round, so it is read and not scanned. */
+  .projects[data-project-list="stacked"]
+    > .project:nth-child(even)
+    > .projectArt {
+    order: 1;
+  }
+}
+
+.projects[data-project-list="grid"] {
+  grid-template-columns: repeat(
+    auto-fit,
+    minmax(min(100%, max(17rem, 30cqi)), 1fr)
+  );
+}
+
+.projects[data-project-list="grid"] > .project {
+  grid-template-rows: auto 1fr;
+}
+
+.projects[data-project-list="compact"] {
+  gap: 0;
+}
+
+.compactProject {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.35rem 2rem;
+  border-top: 2px solid var(--color-border);
+  padding-block: 1.4rem;
+}
+
+.compactProject:last-child {
+  border-bottom: 2px solid var(--color-border);
+}
+
+.compactProject .projectName {
+  font-size: clamp(1.25rem, 1.1rem + 0.8cqi, 1.5rem);
+}
+
+@container block (min-width: 38rem) {
+  /* One column of buttons for the whole list, so the stamps line up as well. */
+  .projects[data-project-list="compact"]:has(.projectLinks) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 2rem;
+  }
+
+  .projects[data-project-list="compact"]:has(.projectLinks) > .compactProject {
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    align-items: center;
+  }
+
+  .compactProject > .projectLinks {
+    margin-top: 0;
+  }
+}
+
+/* ---- Links ----------------------------------------------------------------------- */
+
+.linkList > li {
+  border-top: 2px solid var(--color-border);
+}
+
+.linkList > li:last-child {
+  border-bottom: 2px solid var(--color-border);
+}
+
+.linkRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.25rem 1.25rem;
+  align-items: center;
+  padding: 1rem 0.25rem;
+  color: var(--color-ink);
+  text-decoration: none;
+  transition:
+    background-color 180ms var(--ease-paper),
+    padding 260ms var(--ease-paper);
+}
+
+.linkLabel {
+  font-size: 1.125rem;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--color-interactive-blue);
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.25em;
+  overflow-wrap: anywhere;
+}
+
+.linkWords {
+  grid-column: 1;
+  line-height: 1.5;
+  color: var(--color-muted);
+  overflow-wrap: anywhere;
+}
+
+.linkHost {
+  font-size: 0.9375rem;
+  color: var(--color-muted);
+  overflow-wrap: anywhere;
+}
+
+.linkArrow {
+  grid-column: 2;
+  grid-row: 1;
+  width: 1.4rem;
+  height: 1.4rem;
+  color: var(--color-interactive-blue);
+  transition: transform 260ms var(--ease-paper);
+}
+
+@media (hover: hover) {
+  .linkRow:hover {
+    background: color-mix(
+      in srgb,
+      var(--color-interactive-blue) 9%,
+      transparent
+    );
+    padding-inline: 0.85rem;
+  }
+
+  .linkRow:hover .linkArrow,
+  .linkCard:hover .linkArrow {
+    transform: translate(0.15rem, -0.15rem);
+  }
+}
+
+.linkButtons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.1rem 1.25rem;
+}
+
+.linkButtons > li {
+  max-width: min(100%, 22rem);
+}
+
+.linkButtons p {
+  margin-top: 0.7rem;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  color: var(--color-muted);
+  overflow-wrap: anywhere;
+}
+
+.linkCards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: clamp(1.1rem, 0.8rem + 1cqi, 1.75rem);
+}
+
+.linkCards > li {
+  min-width: 0;
+}
+
+.linkCard {
+  display: grid;
+  height: 100%;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto 1fr auto;
+  gap: 0.5rem 1rem;
+  color: var(--color-ink);
+  text-decoration: none;
+  transition:
+    transform 220ms var(--ease-paper),
+    box-shadow 220ms var(--ease-paper);
+}
+
+.linkCard > .linkLabel {
+  font-family: var(--font-display);
+  font-size: clamp(1.25rem, 1.1rem + 0.7cqi, 1.5rem);
+  font-weight: 800;
+  letter-spacing: -0.015em;
+  line-height: 1.15;
+  color: var(--color-ink);
+  text-decoration: none;
+}
+
+.linkCard > .linkHost {
+  grid-column: 1 / -1;
+  align-self: end;
+  padding-top: 0.75rem;
+}
+
+@media (hover: hover) {
+  .linkCard:hover {
+    transform: translate(-3px, -3px);
+  }
+
+  [data-cards="cut"] .linkCard:hover {
+    box-shadow: 8px 8px 0 0 var(--print-shadow);
+  }
+
+  .linkCard:hover > .linkLabel {
+    color: var(--color-interactive-blue);
+  }
+}
+
+/* ---- Gallery ----------------------------------------------------------------------- */
+
+/*
+ * A justified wall: every row is one height and fills the width, and no
+ * picture is ever cropped. Which pictures share a row is worked out together
+ * with the markup (`gallery-rows.ts`), once for a wide wall and once for a
+ * narrow one.
+ *
+ * `--mount` is what a picture's border and paper add to its width. It is left
+ * out before the row is divided, or the heights would not come out equal.
+ */
+.wall {
+  --gap: clamp(1rem, 0.6rem + 1.6cqi, 2rem);
+  --mount: 4px;
+  --tallest: 38rem;
+
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap);
+}
+
+:is([data-cards="taped"], [data-cards="open"]) .wall {
+  --mount: 0px;
+}
+
+[data-cards="stitched"] .wall {
+  --mount: calc(1.9rem + 2px);
+}
+
+.wall > figure {
+  --part: var(--narrow-part);
+  --gaps: var(--narrow-gaps);
+
+  flex: none;
+  /* A hair less than its place, so rounding never sends a picture down a row. */
+  width: calc(
+    (100% - var(--gap) * var(--gaps) - var(--mount) * (var(--gaps) + 1)) *
+      var(--part) + var(--mount) - 0.05px
+  );
+  max-width: calc(var(--shape) * var(--tallest) + var(--mount));
+}
+
+@container block (min-width: 34rem) {
+  .wall > figure {
+    --part: var(--wide-part);
+    --gaps: var(--wide-gaps);
+  }
+}
+
+.stack {
+  --tallest: 44rem;
+
+  display: grid;
+  gap: clamp(2rem, 1.4rem + 2.4cqi, 3.5rem);
+}
+
+/* Prints dropped on a table. They overlap a little and never line up. */
+.collage {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: clamp(0.6rem, 2cqi, 1.5rem);
+  align-items: center;
+  padding-block: 0.5rem;
+}
+
+.collage > figure {
+  grid-column: span 3;
+  transform: rotate(-1.6deg);
+}
+
+.collage > figure:nth-child(3n + 1) {
+  grid-column: span 4;
+}
+
+.collage > figure:nth-child(3n + 2) {
+  z-index: 1;
+  grid-column: span 2;
+  margin-left: -28%;
+  transform: translateY(12%) rotate(2.4deg);
+}
+
+.collage > figure:nth-child(3n) {
+  grid-column: 2 / span 4;
+  transform: rotate(0.9deg);
+}
+
+.collage > figure:last-child:nth-child(3n + 1) {
+  grid-column: 2 / span 4;
+}
+
+@container block (min-width: 46rem) {
+  .collage {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+  }
+
+  .collage > figure:nth-child(3n + 1) {
+    grid-column: span 5;
+  }
+
+  .collage > figure:nth-child(3n + 2) {
+    grid-column: span 3;
+    margin-left: -22%;
+    transform: translateY(18%) rotate(2.4deg);
+  }
+
+  .collage > figure:nth-child(3n) {
+    grid-column: span 4;
+    transform: translateY(-4%) rotate(-0.8deg);
+  }
+
+  .collage > figure:nth-child(6n + 4) {
+    grid-column: span 4;
+  }
+
+  .collage > figure:nth-child(6n + 6) {
+    grid-column: span 5;
+  }
+
+  /* A row of only two or one still reaches from edge to edge. */
+  .collage > figure:nth-child(3n + 1):nth-last-child(2) {
+    grid-column: 2 / span 6;
+  }
+
+  .collage > figure:nth-child(3n + 2):last-child {
+    grid-column: span 4;
+    margin-left: -12%;
+  }
+
+  .collage > figure:last-child:nth-child(3n + 1) {
+    grid-column: 4 / span 6;
+  }
+}
+
+.polaroids {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: clamp(1rem, 0.5rem + 2.4cqi, 2.25rem);
+}
+
+.polaroids > .polaroid {
+  width: min(100%, clamp(9rem, 44cqi, 17rem));
+}
+
+.polaroids > .polaroid:nth-child(4n + 2) {
+  transform: translateY(0.9rem) rotate(1.8deg);
+}
+
+.polaroids > .polaroid:nth-child(4n + 3) {
+  transform: translateY(-0.3rem) rotate(-0.6deg);
+}
+
+.polaroids > .polaroid:nth-child(4n + 4) {
+  transform: translateY(0.6rem) rotate(2.6deg);
+}
+
+/* ---- Notes and quotes --------------------------------------------------------------- */
+
+.words {
+  font-size: clamp(1.0625rem, 1rem + 0.6cqi, 1.25rem);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.quoteWords {
+  font-size: clamp(1.25rem, 1.05rem + 1.4cqi, 1.75rem);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.attribution {
+  margin-top: 1.1rem;
+  font-weight: 700;
+  color: var(--color-muted);
+  overflow-wrap: anywhere;
+}
+
+.quoteMark {
+  display: block;
+  width: clamp(2.25rem, 1.8rem + 2cqi, 3.5rem);
+  margin-bottom: 0.9rem;
+  color: var(--color-decorative-red);
+}
+
+.sticky {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  min-height: 13rem;
+  flex-direction: column;
+  justify-content: center;
+  background: linear-gradient(
+    172deg,
+    color-mix(in srgb, var(--color-decorative-red) 26%, var(--color-surface)),
+    color-mix(in srgb, var(--color-decorative-red) 17%, var(--color-surface)) 60%
+  );
+  /* The bottom edge curls away from the page. */
+  border-bottom-right-radius: 3.5rem 0.7rem;
+  padding: 2.25rem 1.6rem 1.8rem;
+  box-shadow: 0.35rem 1rem 1.6rem -0.9rem rgb(28 26 23 / 62%);
+  transform: rotate(-1.6deg);
+}
+
+.banner {
+  background: var(--color-ink);
+  clip-path: polygon(
+    0 1.1rem, 14% 0.3rem, 31% 0.9rem, 52% 0, 71% 0.8rem, 88% 0.2rem, 100% 1rem,
+    100% calc(100% - 0.7rem), 83% calc(100% - 0.1rem), 64% calc(100% - 0.9rem),
+    46% 100%, 27% calc(100% - 0.6rem), 11% calc(100% - 0.1rem), 0 calc(100% - 0.9rem)
+  );
+  color: var(--color-paper);
+  padding: clamp(3rem, 2rem + 4cqi, 5.5rem) clamp(1.25rem, 6cqi, 5rem);
+  text-align: center;
+}
+
+.bannerWords {
+  max-width: 26ch;
+  margin-inline: auto;
+  font-size: clamp(1.5rem, 0.9rem + 4cqi, 3.25rem);
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+}
+
+.pull {
+  text-align: center;
+}
+
+.pull > .quoteMark {
+  margin-inline: auto;
+}
+
+.pullWords {
+  max-width: 24ch;
+  margin-inline: auto;
+  font-size: clamp(1.625rem, 0.9rem + 4.4cqi, 3.5rem);
+  letter-spacing: -0.025em;
+  line-height: 1.08;
+  overflow-wrap: anywhere;
+}
+
+/* ---- Facts ----------------------------------------------------------------------------- */
+
+.factLabel {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.factValue {
+  line-height: 1.5;
+  color: var(--color-muted);
+  overflow-wrap: anywhere;
+}
+
+.factRows > li {
+  display: grid;
+  gap: 0.15rem 1.5rem;
+  border-top: 1px solid color-mix(in srgb, var(--color-border) 45%, transparent);
+  padding-block: 0.9rem;
+}
+
+.factRows > li:first-child {
+  border-top: 2px solid var(--color-border);
+}
+
+.factRows > li:last-child {
+  border-bottom: 2px solid var(--color-border);
+}
+
+@container block (min-width: 28rem) {
+  .factRows > li {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  }
+}
+
+.tickets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+/* A ticket stub: two half circles bitten out of the sides. */
+.ticket {
+  --bite: 0.55rem;
+
+  display: grid;
+  max-width: 100%;
+  align-content: center;
+  gap: 0.15rem;
+  background: var(--color-ink);
+  padding: 0.85rem 1.5rem;
+  color: var(--color-paper);
+  mask:
+    radial-gradient(
+        circle var(--bite) at 0 50%,
+        transparent 97%,
+        #000
+      )
+      0 0 / 51% 100% no-repeat,
+    radial-gradient(
+        circle var(--bite) at 100% 50%,
+        transparent 97%,
+        #000
+      )
+      100% 0 / 51% 100% no-repeat;
+}
+
+.ticket > .factValue {
+  color: var(--color-paper);
+}
+
+.ticket:nth-child(3n + 2) {
+  background: var(--color-interactive-blue);
+}
+
+.ranked {
+  display: grid;
+  gap: 1.5rem;
+  counter-reset: rank;
+}
+
+.ranked > li {
+  display: grid;
+  grid-template-columns: clamp(3.25rem, 12cqi, 5.5rem) minmax(0, 1fr);
+  align-items: center;
+  column-gap: 0.75rem;
+  counter-increment: rank;
+}
+
+.ranked > li::before {
+  grid-row: 1 / span 2;
+  font-family: var(--font-display);
+  font-size: clamp(2.75rem, 11cqi, 4.75rem);
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  line-height: 0.85;
+  color: var(--color-decorative-red);
+  content: counter(rank);
+}
+
+.ranked .factLabel {
+  font-family: var(--font-display);
+  font-size: clamp(1.25rem, 1.05rem + 1.1cqi, 1.625rem);
+  font-weight: 800;
+  letter-spacing: -0.015em;
+  line-height: 1.15;
+  align-self: end;
+}
+
+.ranked .factLabel:only-child {
+  grid-row: 1 / span 2;
+  align-self: center;
+}
+
+.ranked .factValue {
+  align-self: start;
+}
+
+/* ---- Dividers ---------------------------------------------------------------------------- */
+
+.divider {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: center;
+  gap: 1.5rem;
+  color: var(--color-decorative-red);
+}
+
+.squiggleLine {
+  width: 100%;
+  height: 1.25rem;
+  background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 20'%3E%3Cpath d='M-12 4C-3 4 3 16 12 16s14-11.5 25-11.5S50 15.5 60 15.5 75 4 84 4s15 12 24 12' fill='none' stroke='%23000' stroke-width='3.4' stroke-linecap='round'/%3E%3C/svg%3E")
+    0 50% / 6rem 1.25rem repeat-x;
+}
+
+.cutLine {
+  height: 0;
+  flex: 1;
+  border-top: 2px dashed var(--color-border);
+}
+
+.scissors {
+  width: 2rem;
+  flex: none;
+  color: var(--color-ink);
+}
+
+.dividerStar {
+  width: 1.5rem;
+}
+
+.dividerStar:nth-child(2) {
+  width: 2.25rem;
+  color: var(--color-interactive-blue);
+}
+
+.ruleLine {
+  width: 100%;
+  height: 0.6rem;
+  border-top: 4px solid var(--color-border);
+  border-bottom: 1px solid var(--color-border);
+}
+
+/* ---- Puff ----------------------------------------------------------------------------------- */
+
+.puff {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem 1.5rem;
+}
+
+.puffPrint {
+  width: clamp(9.5rem, 7rem + 14cqi, 15rem);
+}
+
+.speech {
+  position: relative;
+  max-width: 24rem;
+  min-width: 0;
+  flex: 0 1 auto;
+  border: 2px solid var(--color-border);
+  background: var(--color-surface);
+  padding: 1rem 1.35rem;
+  font-size: 1.125rem;
+  font-weight: 700;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+/* The tail points at Puff: down when she stands below, across when beside. */
+.speech > svg {
+  position: absolute;
+  bottom: -1.05rem;
+  left: 50%;
+  width: 1.5rem;
+  height: 1.15rem;
+}
+
+@container block (max-width: 33.99rem) {
+  .puff {
+    flex-direction: column-reverse;
+  }
+}
+
+@container block (min-width: 34rem) {
+  .puff {
+    flex-wrap: nowrap;
+  }
+
+  .speech {
+    margin-bottom: 3.5rem;
+  }
+
+  .speech > svg {
+    top: 55%;
+    bottom: auto;
+    left: -1.32rem;
+    transform: rotate(90deg);
+  }
+}
+
+/* ---- Embeds --------------------------------------------------------------------------------- */
+
+.embed {
+  padding: 0;
+}
+
+[data-cards="open"] .embed {
+  padding: 0;
+}
+
+.embedBar {
+  display: flex;
+  min-width: 0;
+  min-height: 2.75rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  border-bottom: 2px solid var(--color-border);
+  padding: 0.15rem 1rem;
+}
+
+[data-cards="stitched"] .embed {
+  padding: 0.95rem;
+}
+
+[data-cards="open"] .embedBar {
+  padding-inline: 0;
+}
+
+.embedHost {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  color: var(--color-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.embedOpen {
+  display: inline-flex;
+  min-height: 2.75rem;
+  flex: none;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.9375rem;
+}
+
+.frame {
+  display: block;
+  width: 100%;
+  border: 0;
+}
+
+.frame[data-embed-variant="compact"] {
+  height: 152px;
+}
+
+.frame[data-embed-variant="standard"] {
+  height: 352px;
+}
+
+.frame[data-embed-variant="widescreen"] {
+  aspect-ratio: 16 / 9;
+}
+
+/* ---- A card on a thumbnail, for the design panel -------------------------------- */
+
+.cardSample {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: block;
+  width: 10rem;
+  scale: 0.42;
+  translate: -50% -50%;
+}
+
+.cardSample > .card {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.cardSample i {
+  height: 0.5rem;
+  background: color-mix(in srgb, var(--color-ink) 45%, transparent);
+}
+
+.cardSample i:first-child {
+  width: 60%;
+  height: 0.9rem;
+  background: var(--color-ink);
+}
+
+/* No turned cards on a very narrow screen; stamps keep their slight angle. */
+@media (max-width: 399px) {
+  .polaroid,
+  .polaroids > .polaroid,
+  .sticky,
+  .collage > figure {
+    transform: none;
+  }
+}

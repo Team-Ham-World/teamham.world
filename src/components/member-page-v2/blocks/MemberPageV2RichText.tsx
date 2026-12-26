@@ -1,27 +1,61 @@
-import type { RichTextBlock, RichTextDoc, RichTextBlockNode, RichTextText, RichTextMark, RichTextHeading, RichTextParagraph, RichTextStoredAlignment } from "@/lib/members/v2/document";
+import type {
+  RichTextBlock,
+  RichTextBlockNode,
+  RichTextDoc,
+  RichTextHeading,
+  RichTextMark,
+  RichTextParagraph,
+  RichTextStoredAlignment,
+  RichTextText,
+} from "@/lib/members/v2/document";
 
-interface MemberPageV2RichTextProps {
-  block: RichTextBlock;
-}
+import { MemberPageV2Section, type MemberPageV2Measure } from "./MemberPageV2Section";
+import styles from "./blocks.module.css";
 
 const ALIGN_CLASS: Record<RichTextStoredAlignment, string> = {
   center: "text-center",
   right: "text-right",
 };
 
-function withAlign(
-  classes: string,
+function alignClass(
   node: RichTextParagraph | RichTextHeading,
-): string {
+): string | undefined {
   const align = node.attrs?.textAlign;
-  return align ? `${classes} ${ALIGN_CLASS[align]}` : classes;
+  return align ? ALIGN_CLASS[align] : undefined;
 }
 
-export function MemberPageV2RichText({ block }: MemberPageV2RichTextProps) {
-  return (
-    <div className="prose-member">
+const TEXT_MEASURES: Record<
+  NonNullable<RichTextBlock["variant"]> | "plain",
+  MemberPageV2Measure | undefined
+> = {
+  plain: "reading",
+  card: "medium",
+  columns: undefined,
+  notebook: "medium",
+};
+
+export function MemberPageV2RichText({ block }: { block: RichTextBlock }) {
+  const variant = block.variant ?? "plain";
+  const prose = (
+    <div className={styles.prose} data-text={variant}>
       {renderRichTextDoc(block.content)}
     </div>
+  );
+
+  return (
+    <MemberPageV2Section
+      block={block}
+      measure={TEXT_MEASURES[variant]}
+      data-text-variant={variant}
+    >
+      {variant === "card" ? (
+        <div className={styles.card}>{prose}</div>
+      ) : variant === "notebook" ? (
+        <div className={styles.notebook}>{prose}</div>
+      ) : (
+        prose
+      )}
+    </MemberPageV2Section>
   );
 }
 
@@ -33,41 +67,27 @@ function renderBlockNode(node: RichTextBlockNode, key: React.Key): React.ReactNo
   switch (node.type) {
     case "paragraph":
       return (
-        <p
-          key={key}
-          className={withAlign("mt-4 first:mt-0 leading-relaxed", node)}
-        >
+        <p key={key} className={alignClass(node)}>
           {node.content.map((text, idx) => renderTextNode(text, idx))}
         </p>
       );
-    case "heading":
-      if (node.attrs.level === 2) {
-        return (
-          <h2
-            key={key}
-            className={withAlign(
-              "font-display text-2xl leading-tight mt-12 first:mt-0 sm:text-3xl",
-              node,
-            )}
-          >
-            {node.content.map((text, idx) => renderTextNode(text, idx))}
-          </h2>
-        );
-      }
+    case "heading": {
+      const Heading = node.attrs.level === 2 ? "h2" : "h3";
+      const align = alignClass(node);
       return (
-        <h3
+        <Heading
           key={key}
-          className={withAlign(
-            "font-display text-xl leading-tight mt-10 first:mt-0 sm:text-2xl",
-            node,
-          )}
+          className={align ? `font-display ${align}` : "font-display"}
         >
           {node.content.map((text, idx) => renderTextNode(text, idx))}
-        </h3>
+        </Heading>
       );
+    }
     case "bulletList":
+    case "orderedList": {
+      const List = node.type === "bulletList" ? "ul" : "ol";
       return (
-        <ul key={key} className="mt-4 first:mt-0 list-disc space-y-2 pl-6">
+        <List key={key}>
           {node.content.map((item, idx) => (
             <li key={idx}>
               {item.content.map((blockNode, blockIdx) =>
@@ -75,26 +95,12 @@ function renderBlockNode(node: RichTextBlockNode, key: React.Key): React.ReactNo
               )}
             </li>
           ))}
-        </ul>
+        </List>
       );
-    case "orderedList":
-      return (
-        <ol key={key} className="mt-4 first:mt-0 list-decimal space-y-2 pl-6">
-          {node.content.map((item, idx) => (
-            <li key={idx}>
-              {item.content.map((blockNode, blockIdx) =>
-                renderBlockNode(blockNode, blockIdx)
-              )}
-            </li>
-          ))}
-        </ol>
-      );
+    }
     case "blockquote":
       return (
-        <blockquote
-          key={key}
-          className="mt-4 first:mt-0 border-l-4 border-ink pl-6 text-muted italic"
-        >
+        <blockquote key={key}>
           {node.content.map((blockNode, idx) => renderBlockNode(blockNode, idx))}
         </blockquote>
       );
@@ -130,7 +136,7 @@ function applyMark(mark: RichTextMark, content: React.ReactNode): React.ReactNod
         <a
           href={mark.attrs.href}
           rel="noopener noreferrer"
-          className="inline-flex min-h-11 min-w-11 items-center font-bold text-interactive-blue underline underline-offset-4"
+          className="ink-link"
         >
           {content}
         </a>

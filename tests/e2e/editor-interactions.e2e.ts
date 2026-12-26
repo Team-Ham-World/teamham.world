@@ -7,16 +7,15 @@ import {
 import { skipUnlessAppUp, skipWithoutDatabase } from "./support/skip";
 
 /**
- * Scenario 4 (runbook): reorder with the keyboard and with a pointer, plus a
- * responsive editor-availability flow. Only existing, stable selectors are
- * used: the drag handle's aria-label, the canvas `[data-block-id]` order, and
- * the small-screen requirement region.
+ * Scenario 4 (runbook): reorder with the keyboard and with a pointer, plus the
+ * two shapes of the editor. Only existing, stable selectors are used: the drag
+ * handle's aria-label, the canvas `[data-block-id]` order, and the regions of
+ * the workbench.
  *
- * The compact band (64–80rem, hover and fine pointer) mounts the editor with
- * bottom sheets instead of side rails; the sheet interaction depth — field
+ * From 80rem the page stands between two rails; below that the same tools come
+ * up as bottom sheets, down to the smallest phone. How a sheet behaves — field
  * identity, focus trap, Escape, scroll locking — is covered in
- * member-v2-responsive-inspector.e2e.ts. Below 64rem, and on coarse-pointer
- * or touch-only devices, nothing mounts.
+ * member-v2-responsive-inspector.e2e.ts.
  */
 
 const NOTE_BLOCK_ID = "e2e-block-note";
@@ -28,7 +27,7 @@ async function canvasBlockOrder(page: import("@playwright/test").Page): Promise<
   );
 }
 
-test.describe("member page V2 editor: reorder and responsive availability", () => {
+test.describe("member page V2 editor: reorder and layout", () => {
   skipWithoutDatabase();
 
   test("keyboard reorder moves a block and autosaves the new order", async ({
@@ -126,7 +125,7 @@ test.describe("member page V2 editor: reorder and responsive availability", () =
     }
   });
 
-  test("the editor fails closed below 64rem, edits with sheets in the compact band, and shows rails on desktop", async ({
+  test("the editor opens at every width, with sheets on small windows and rails on wide ones", async ({
     browser,
     member,
   }) => {
@@ -135,32 +134,40 @@ test.describe("member page V2 editor: reorder and responsive availability", () =
     const owner = await ownerContext(browser, member.sessionToken);
     try {
       const page = await owner.newPage();
+      const rail = page.locator("[data-editor-rail-region]");
+      const toolBar = page.locator("[data-editor-tool-bar]");
+      const sideways = () =>
+        page.evaluate(
+          () =>
+            document.documentElement.scrollWidth -
+            document.documentElement.clientWidth,
+        );
 
-      // Below 64rem nothing mounts; the autosave machine never starts.
-      await page.setViewportSize({ width: 900, height: 700 });
-      await page.goto(`/m/${member.slug}?edit=1`);
-      await expect(
-        page.locator('[data-editor-unavailable="small-screen"]'),
-      ).toBeVisible();
-      await expect(page.locator("[data-autosave-state]")).toHaveCount(0);
+      for (const viewport of [
+        { width: 320, height: 640 },
+        { width: 844, height: 390 },
+        { width: 900, height: 1180 },
+        { width: 1152, height: 800 },
+      ]) {
+        await page.setViewportSize(viewport);
+        if (viewport.width === 320) await openEditor(page);
+        await expect(toolBar).toBeVisible();
+        await expect(
+          toolBar.getByRole("button", { name: "Outline" }),
+        ).toBeVisible();
+        await expect(rail).toHaveCount(0);
+        await expect(page.locator("#member-page-publish")).toBeInViewport();
+        expect(await sideways()).toBe(0);
+      }
 
-      // 64rem up to 80rem is the compact band: the editor mounts, and the
-      // rail and inspector become bottom sheets instead of side columns.
-      await page.setViewportSize({ width: 1152, height: 800 });
-      await expect(page.locator("[data-autosave-state]")).toHaveAttribute(
-        "data-autosave-state",
-        "saved",
-      );
-      await expect(page.locator("[data-editor-rail-region]")).toHaveCount(0);
-      await expect(page.getByRole("button", { name: "Outline" })).toBeVisible();
-
-      // From 80rem the full three-column workbench takes over.
+      // From 80rem the full three-column workbench takes over, in the same
+      // tab and without losing the page being edited.
       await page.setViewportSize({ width: 1440, height: 900 });
-      await expect(page.locator("[data-editor-rail-region]")).toBeVisible();
-      await expect(page.getByRole("button", { name: "Outline" })).toHaveCount(0);
-      await expect(
-        page.locator('[data-editor-unavailable="small-screen"]'),
-      ).toHaveCount(0);
+      await expect(rail).toBeVisible();
+      await expect(toolBar).toBeHidden();
+      await expect(page.locator("#frame-display-name")).toHaveCount(1);
+      expect(await canvasBlockOrder(page)).toHaveLength(2);
+      expect(await sideways()).toBe(0);
     } finally {
       await owner.close();
     }
@@ -309,21 +316,21 @@ test.describe("member page V2 editor: rich-text alignment", () => {
       await expect(alignLeft).toHaveAttribute("aria-pressed", "false");
       await expect(
         page
-          .locator("[data-editor-sheet] .prose-member p.text-center")
+          .locator("[data-editor-sheet] [data-text] p.text-center")
           .last(),
       ).toContainText("Paragraph to align.");
 
-      // Wait for the edit to register, then for the real round trip to finish,
-      // so the reload below cannot race the save.
+      // The sheet is drawn from the same change that marks the page unsaved, so
+      // now that it shows the edit, "saved" can only mean this edit. The unsaved
+      // moment itself is too short to wait for on a slow machine.
       const autosave = page.locator("[data-autosave-state]");
-      await expect(autosave).not.toHaveAttribute("data-autosave-state", "saved");
       await expect(autosave).toHaveAttribute("data-autosave-state", "saved");
 
       await page.reload();
       await expect(autosave).toHaveAttribute("data-autosave-state", "saved");
       await expect(
         page
-          .locator("[data-editor-sheet] .prose-member p.text-center")
+          .locator("[data-editor-sheet] [data-text] p.text-center")
           .last(),
       ).toContainText("Paragraph to align.");
 
@@ -344,14 +351,16 @@ test.describe("member page V2 editor: rich-text alignment", () => {
       await page.keyboard.press("Enter");
       await expect(alignLeft).toHaveAttribute("aria-pressed", "true");
       await expect(alignRight).toHaveAttribute("aria-pressed", "false");
-      await expect(
-        page.locator("[data-editor-sheet] .prose-member p.text-center"),
-      ).toHaveCount(0);
-      await expect(
-        page.locator("[data-editor-sheet] .prose-member p.text-right"),
-      ).toHaveCount(0);
-      await expect(autosave).not.toHaveAttribute("data-autosave-state", "saved");
+      const text = page.locator("[data-editor-sheet] [data-text]").last();
+      const aligned = page.locator(
+        "[data-editor-sheet] [data-text] :is(p.text-center, p.text-right)",
+      );
+      await expect(aligned).toHaveCount(0);
       await expect(autosave).toHaveAttribute("data-autosave-state", "saved");
+
+      await page.reload();
+      await expect(text).toContainText("Paragraph to align.");
+      await expect(aligned).toHaveCount(0);
     } finally {
       await owner.close();
     }

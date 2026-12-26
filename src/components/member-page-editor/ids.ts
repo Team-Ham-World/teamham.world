@@ -57,9 +57,16 @@ export function withNewBlockIds(
           image: { ...item.image },
         })),
       };
+    case "facts":
+      return {
+        ...block,
+        id: nextId(),
+        items: block.items.map((item) => ({ ...item, id: nextId() })),
+      };
     case "calloutQuote":
-      return { ...block, id: nextId() };
     case "embed":
+    case "divider":
+    case "puff":
       return { ...block, id: nextId() };
   }
 }

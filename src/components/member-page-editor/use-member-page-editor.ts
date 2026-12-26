@@ -198,6 +198,8 @@ export function useMemberPageEditor(options: UseMemberPageEditorOptions) {
       setDocument(next);
       documentRef.current = next;
       controller.queue(next);
+      // "Published" is only true until the next change.
+      setPublicationMessage("");
       return true;
     },
     [controller],
@@ -239,8 +241,8 @@ export function useMemberPageEditor(options: UseMemberPageEditorOptions) {
     selectBlock: setSelectedBlockId,
     announce,
 
-    updateFrameFields(patch: Partial<MemberPageDocumentV2["frame"]>) {
-      commit(updateFrame(documentRef.current, patch));
+    updateFrameFields(patch: Partial<MemberPageDocumentV2["frame"]>): boolean {
+      return commit(updateFrame(documentRef.current, patch));
     },
 
     updateBlock(block: MemberBlock) {

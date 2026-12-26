@@ -146,14 +146,18 @@ describe("discard this local version and reload", () => {
     expect(location.reload).toHaveBeenCalledOnce();
   });
 
-  it("names the loss in the control itself, replacing the bare reload", () => {
-    const bar = renderTopBar(editorWith(autosave("conflict")));
+  it("names the loss in the control itself, right after the safe way out", () => {
+    const editor = editorWith(autosave("conflict"));
+    const notices = renderNotices(editor);
 
-    expect(bar).toContain("Discard this local version and reload");
-    expect(bar).not.toContain("Reload editor");
-    // The conflict notice is where the safe action lives; the bar keeps only
-    // the destructive escape hatch.
-    expect(bar).not.toContain("Open latest draft in a new tab");
+    expect(notices).toContain("Discard this local version and reload");
+    expect(notices).not.toContain("Reload editor");
+
+    // Both ways out live in the notice that explains them. The bar has room
+    // for neither the choice nor the reason, so it offers neither.
+    const bar = renderTopBar(editor);
+    expect(bar).not.toContain("Discard this local version");
+    expect(bar).not.toContain("Open latest draft");
   });
 });
 

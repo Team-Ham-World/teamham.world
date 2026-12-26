@@ -1,3 +1,4 @@
+import sharp from "sharp";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -246,6 +247,83 @@ describe("member V2 asset HTTP routes", () => {
     );
     expect(response.headers.get("vary")).toBe("Cookie");
     expect(response.headers.get("pragma")).toBe("no-cache");
+  });
+
+  it("sends a screen-sized copy only of a picture the viewer may see", async () => {
+    const original = await sharp({
+      create: {
+        width: 1200,
+        height: 900,
+        channels: 3,
+        background: "#888888",
+        noise: { type: "gaussian", mean: 128, sigma: 40 },
+      },
+    }).png().toBuffer();
+    const picture = {
+      status: "success",
+      visibility: "private",
+      mimeType: "image/png",
+      byteSize: original.byteLength,
+      width: 1200,
+      height: 900,
+      etag: "verified-etag",
+      bytes: new Uint8Array(original),
+    };
+    const ask = (query: string) => SERVE(
+      new Request(`${ORIGIN}/member-assets/${ASSET_ID}${query}`),
+      { params: Promise.resolve({ assetId: ASSET_ID }) },
+    );
+
+    mocks.serve.mockResolvedValueOnce(picture);
+    const small = await ask("?w=640");
+    const bytes = new Uint8Array(await small.arrayBuffer());
+    expect(small.status).toBe(200);
+    expect(small.headers.get("content-type")).toBe("image/webp");
+    expect(small.headers.get("content-length")).toBe(String(bytes.byteLength));
+    expect(small.headers.get("x-content-type-options")).toBe("nosniff");
+    // As private as the original, and never mistaken for it.
+    expect(small.headers.get("cache-control")).toBe(
+      "private, no-cache, no-store, max-age=0, must-revalidate",
+    );
+    expect(small.headers.get("vary")).toBe("Cookie");
+    expect(small.headers.get("etag")).toBeNull();
+    expect((await sharp(bytes).metadata()).width).toBe(640);
+
+    // Any other width, and one the picture does not reach, gets the original.
+    for (const query of ["?w=641", "?w=1600", "?w=", "?w=640px", "?width=640"]) {
+      mocks.serve.mockResolvedValueOnce(picture);
+      const response = await ask(query);
+      expect(response.headers.get("content-type")).toBe("image/png");
+      expect(response.headers.get("etag")).toBe('"verified-etag"');
+      expect((await response.arrayBuffer()).byteLength).toBe(original.byteLength);
+    }
+
+    mocks.serve.mockResolvedValueOnce({ status: "not-found" });
+    const refused = await ask("?w=640");
+    expect(refused.status).toBe(404);
+    expect(await refused.text()).toBe("");
+  });
+
+  it("sends the original when a smaller copy cannot be made", async () => {
+    mocks.serve.mockResolvedValueOnce({
+      status: "success",
+      visibility: "public",
+      mimeType: "image/png",
+      byteSize: 3,
+      width: 1200,
+      height: 900,
+      etag: "verified-etag",
+      bytes: new Uint8Array([1, 2, 3]),
+    });
+    const response = await SERVE(
+      new Request(`${ORIGIN}/member-assets/${ASSET_ID}?w=640`),
+      { params: Promise.resolve({ assetId: ASSET_ID }) },
+    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toBe("image/png");
+    expect(new Uint8Array(await response.arrayBuffer())).toEqual(
+      new Uint8Array([1, 2, 3]),
+    );
   });
 
   it("returns 404 rather than 403 for every unauthorized asset result", async () => {

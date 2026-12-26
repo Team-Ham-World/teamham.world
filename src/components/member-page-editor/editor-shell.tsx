@@ -1,16 +1,19 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import type { AssetMetadata } from "@/components/member-page-v2";
+import {
+  getHeaderSlotBlock,
+  MEMBER_CARD_SELECTOR,
+  type AssetMetadata,
+} from "@/components/member-page-v2";
 import themeStyles from "@/components/member-page-v2/MemberPageV2View.module.css";
 import { memberThemeStyle } from "@/components/member-page-v2/member-theme-presentation";
 import type { MemberPageDocumentV2 } from "@/lib/members/v2/document";
 import { extractMemberPageAssetIds } from "@/lib/members/v2/asset-references";
+import { resolveMemberLook } from "@/lib/members/v2/look";
 import { analyzeMemberPageEntries } from "@/lib/members/v2/member-page-entries";
 import { MAX_BLOCKS } from "@/lib/members/v2/limits";
-import { memberPath } from "@/lib/site";
 import {
   resolveEnabledThemeAccent,
   type ResolvedMemberThemeAccent,
@@ -22,10 +25,11 @@ import type { EditorAsset } from "./asset-api";
 import {
   assetMetadataMap,
   editorAssetsFromMetadata,
+  isReadyAssetId,
 } from "./asset-model";
-import availabilityStyles from "./editor-availability.module.css";
-import { BlockOutline } from "./block-outline";
 import { BlockInspector } from "./block-inspector";
+import { BlockOutline } from "./block-outline";
+import { DesignPanel, designTabControlId, type DesignArea } from "./design-panel";
 import {
   blockTypeLabel,
   canAddBlock,
@@ -38,15 +42,24 @@ import {
   FRAME_SELECT_CONTROL_ID,
 } from "./editor-canvas";
 import { EditorCanvasLazyDnd } from "./editor-canvas-lazy";
+import { EDITOR_CONTROL, EDITOR_ICON_CONTROL } from "./editor-controls";
 import {
-  EDITOR_PRIMARY_CONTROL,
-  EDITOR_QUIET_CONTROL,
-} from "./editor-controls";
-import { ArrowLeftIcon, CloseIcon } from "./editor-icons";
+  BlockTypeIcon,
+  CloseIcon,
+  DesktopIcon,
+  LayoutIcon,
+  PersonIcon,
+  PhoneIcon,
+  PlusIcon,
+  TabletIcon,
+  UndoIcon,
+} from "./editor-icons";
 import { EditorRail, type EditorRailTab } from "./editor-rail";
+import shellStyles from "./editor-shell.module.css";
 import {
   EditorNoticeStrip,
   EditorTopBar,
+  MODE_EDIT_CONTROL_ID,
   PUBLISH_CONTROL_ID,
   type EditorMode,
 } from "./editor-topbar";
@@ -57,15 +70,14 @@ import {
 } from "./editor-validation";
 import { FrameInspector } from "./frame-inspector";
 import { createRandomIdGenerator, type MemberEditorIdGenerator } from "./ids";
+import { ImageUploadProvider } from "./image-fields";
+import type { LookPatch } from "./look-ops";
 import {
   focusInspectorReturnTarget,
   MobileInspectorSheet,
 } from "./mobile-inspector-sheet";
 import type { RichTextTransientDraft } from "./rich-text-editor-lazy";
-import {
-  useDesktopEditorAvailability,
-  useDesktopEditorLayout,
-} from "./use-editor-layout";
+import { useDesktopEditorLayout } from "./use-editor-layout";
 import {
   applyBeforeUnloadWarning,
   useMemberPageEditor,
@@ -101,83 +113,44 @@ type PendingFocus =
 /** What the one responsive inspector is currently showing. */
 type InspectorSubject = "selection" | "add-block";
 
+/** How wide the page is shown: the three sizes people visit it with. */
+type PageWidth = "phone" | "tablet" | "desktop";
+
+const PAGE_WIDTHS: ReadonlyArray<{
+  id: PageWidth;
+  label: string;
+  Icon: typeof PhoneIcon;
+  className: string;
+}> = [
+  { id: "phone", label: "Phone", Icon: PhoneIcon, className: "max-w-[24.625rem]" },
+  { id: "tablet", label: "Tablet", Icon: TabletIcon, className: "max-w-[52rem]" },
+  {
+    id: "desktop",
+    label: "Desktop",
+    Icon: DesktopIcon,
+    className: "max-w-[87.25rem]",
+  },
+];
+
+/** How far back "Undo" goes in the Design panel. */
+const LOOK_HISTORY_LENGTH = 50;
+
 const ADD_BLOCK_PANEL_ID = "member-page-add-block";
 const RAIL_SHEET_TITLE_ID = "member-page-rail-sheet-title";
 const RAIL_SHEET_DESCRIPTION_ID = "member-page-rail-sheet-description";
 
 /**
- * Viewport gate around the editor's stateful client tree.
- *
- * A browser without the room or the input — narrower than 64rem, or coarse
- * pointer, or touch-only — receives only the requirement notice. Keeping the
- * gate outside DesktopMemberPageEditor is important: hiding controls with CSS
- * would still mount autosave, uploads, drag-and-drop, and publication actions.
- */
-export function MemberPageEditor(props: MemberPageEditorProps) {
-  const available = useDesktopEditorAvailability();
-  if (!available) return <EditorScreenRequirement slug={props.slug} />;
-  return <DesktopMemberPageEditor {...props} />;
-}
-
-export function EditorScreenRequirement({ slug }: { slug: string }) {
-  return (
-    <section
-      id="edit-page"
-      aria-labelledby="editor-screen-requirement-title"
-      data-editor-unavailable="small-screen"
-      className={`${availabilityStyles.requirement} mx-auto min-h-[calc(100dvh-var(--nav-height))] max-w-5xl items-center px-5 py-12 sm:px-8`}
-    >
-      <div className="relative w-full border-2 border-ink bg-surface p-6 shadow-[7px_7px_0_0_var(--color-ink)] sm:p-10 sm:shadow-[10px_10px_0_0_var(--color-ink)]">
-        <p className="inline-block -rotate-1 border-2 border-ink bg-paper px-3 py-1 text-xs font-bold tracking-[0.18em] uppercase">
-          Desktop editor
-        </p>
-        <div className="mt-7 grid gap-8 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
-          <div>
-            <h2
-              id="editor-screen-requirement-title"
-              className="font-display max-w-2xl text-4xl leading-[0.95] sm:text-6xl"
-            >
-              Make room to edit.
-            </h2>
-            <p className="mt-5 max-w-xl text-base leading-relaxed text-muted sm:text-lg">
-              The page editor needs a desktop or laptop browser window at
-              least 1024 pixels wide, with a mouse or trackpad. Phones and
-              tablets are not supported. Your page and saved draft are
-              unchanged.
-            </p>
-          </div>
-          <p
-            aria-hidden="true"
-            className="w-fit border-y-2 border-ink py-2 font-display text-2xl tracking-tight whitespace-nowrap sm:text-3xl"
-          >
-            ≥ 1024 px
-          </p>
-        </div>
-        <Link
-          href={memberPath(slug)}
-          className={`${EDITOR_PRIMARY_CONTROL} mt-8 w-fit`}
-        >
-          <ArrowLeftIcon />
-          View your page
-        </Link>
-      </div>
-    </section>
-  );
-}
-
-/**
  * Owner editor, laid out as a workbench rather than as a page section.
  *
- * Three fixed regions — a persistent bar, the tool rail, and the inspector —
- * frame one scrolling canvas that shows the real page. Each region scrolls on
- * its own from `xl` (80rem) up, so save state, the page's structure, and the
- * fields for the selected thing are all reachable no matter how far down a
- * long page the owner has scrolled. In the compact band from 64rem the canvas
- * takes the full width and the two side regions become bottom sheets, because
- * there is no room for three columns and a readable page at once. The
- * availability gate above keeps every smaller or touch-only browser out.
+ * It fills the window and never scrolls as a whole: a bar at the top, and
+ * under it the member's page on a canvas that does scroll. What stands around
+ * the canvas depends on the mode and the room there is. While editing, the
+ * page's structure is on the left and the form for the selected thing on the
+ * right; from `xl` down both become sheets that come up from the bottom edge.
+ * While designing, one panel sits beside the canvas, or under it on a screen
+ * that is taller than it is wide, so a change can be watched as it is made.
  */
-export function DesktopMemberPageEditor(props: MemberPageEditorProps) {
+export function MemberPageEditor(props: MemberPageEditorProps) {
   const rootRef = useRef<HTMLElement>(null);
   const canvasRef = useRef<HTMLDivElement>(null);
   const focusToken = useRef(0);
@@ -188,6 +161,9 @@ export function DesktopMemberPageEditor(props: MemberPageEditorProps) {
     () => props.idGenerator ?? createRandomIdGenerator(),
   );
   const [mode, setMode] = useState<EditorMode>("edit");
+  const [pageWidth, setPageWidth] = useState<PageWidth>("desktop");
+  /** What the page looked like before each change made in Design. */
+  const [lookHistory, setLookHistory] = useState<LookPatch[]>([]);
   const [frameSelected, setFrameSelected] = useState(true);
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [inspectorSubject, setInspectorSubject] =
@@ -204,6 +180,10 @@ export function DesktopMemberPageEditor(props: MemberPageEditorProps) {
     props.initialAssets
       ? [...props.initialAssets]
       : editorAssetsFromMetadata(props.assetMetadata),
+  );
+  const uploads = useMemo(
+    () => ({ slug: props.slug, onAssetsChange: setAssets }),
+    [props.slug],
   );
   const desktopLayout = useDesktopEditorLayout();
 
@@ -274,7 +254,11 @@ export function DesktopMemberPageEditor(props: MemberPageEditorProps) {
           : null,
     [frameSelected, selectedBlock],
   );
-  const previewing = mode === "preview";
+  const editing = mode === "edit";
+  const livePattern = resolveMemberLook(
+    editor.document.frame.look,
+    liveTheme.pattern,
+  ).pattern;
   const liveAssetMetadata = useMemo(() => assetMetadataMap(assets), [assets]);
   const referencedAssetIds = useMemo(
     () => new Set(extractMemberPageAssetIds(editor.document)),
@@ -335,7 +319,7 @@ export function DesktopMemberPageEditor(props: MemberPageEditorProps) {
       );
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [desktopLayout, inspectorOpen, pendingFocus, selection]);
+  }, [desktopLayout, inspectorOpen, mode, pendingFocus, selection]);
 
   function scheduleFocusById(id: string): void {
     focusToken.current += 1;
@@ -368,6 +352,73 @@ export function DesktopMemberPageEditor(props: MemberPageEditorProps) {
         ?.querySelector(selector)
         ?.scrollIntoView({ block: "center", inline: "nearest" });
     });
+  }
+
+  /** Turns the canvas to the part of the page a design choice shows on. */
+  function showDesignArea(area: DesignArea): void {
+    window.requestAnimationFrame(() => {
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+      const target =
+        area === "cards"
+          ? canvas.querySelector(MEMBER_CARD_SELECTOR)
+          : area === "portrait"
+            ? canvas.querySelector("[data-portrait-style]")
+            : null;
+      if (target) {
+        target.scrollIntoView({ block: "center", inline: "nearest" });
+      } else if (area !== "cards") {
+        canvas.scrollTop = area === "end" ? canvas.scrollHeight : 0;
+      }
+    });
+  }
+
+  function applyLook(patch: LookPatch, message?: string): void {
+    const { theme, look, cover } = editor.document.frame;
+    if (!editor.updateFrameFields(patch)) return;
+    setLookHistory((history) =>
+      [...history, { theme, look, cover }].slice(-LOOK_HISTORY_LENGTH),
+    );
+    if (message) editor.announce(message);
+  }
+
+  function undoLook(): void {
+    const previous = lookHistory.at(-1);
+    if (!previous) return;
+    setLookHistory((history) => history.slice(0, -1));
+    // The picture may have been deleted from the library in the meantime.
+    const cover =
+      previous.cover && isReadyAssetId(assets, previous.cover.assetId)
+        ? previous.cover
+        : undefined;
+    editor.updateFrameFields({ ...previous, cover });
+    editor.announce("Took back the last design change.");
+  }
+
+  function changeMode(next: EditorMode): void {
+    if (next !== "edit") {
+      setInspectorOpen(false);
+      setRailSheetOpen(false);
+      setPendingFocus(null);
+    }
+    setMode(next);
+  }
+
+  function openDesign(): void {
+    changeMode("design");
+    scheduleFocusById(designTabControlId("paper"));
+  }
+
+  function editPortrait(): void {
+    setMode("edit");
+    setInspectorSubject("selection");
+    editor.selectBlock(null);
+    setFrameSelected(true);
+    openInspectorSheet(
+      document.getElementById(MODE_EDIT_CONTROL_ID) ?? rootRef.current!,
+      FRAME_SELECT_CONTROL_ID,
+    );
+    scheduleFocusById("new-frame-portrait-add");
   }
 
   function openInspectorSheet(invoker: HTMLElement, fallbackId: string): void {
@@ -418,6 +469,8 @@ export function DesktopMemberPageEditor(props: MemberPageEditorProps) {
     summary: EditorValidationSummary,
     invoker: HTMLElement,
   ): void {
+    // The field that needs attention is only there while editing.
+    setMode("edit");
     setInspectorSubject("selection");
     if (summary.firstTarget?.kind === "block") {
       setFrameSelected(false);
@@ -475,13 +528,34 @@ export function DesktopMemberPageEditor(props: MemberPageEditorProps) {
     if (result.status !== "reset") return;
     setRichTextTransients({});
     setPublishErrors([]);
+    setLookHistory([]);
     setResetSequence((current) => current + 1);
   }
 
-  const addBlockPanel = (
+  const addingBlock = inspectorSubject === "add-block";
+  const inspectorTitle = addingBlock
+    ? "Add a block"
+    : selectedBlock
+      ? blockTypeLabel(selectedBlock.type)
+      : frameSelected
+        ? "Profile header"
+        : "Nothing selected";
+  const inspectorIcon = addingBlock ? (
+    <PlusIcon className="size-5 shrink-0" />
+  ) : selectedBlock ? (
+    <BlockTypeIcon type={selectedBlock.type} className="size-5 shrink-0" />
+  ) : frameSelected ? (
+    <PersonIcon className="size-5 shrink-0" />
+  ) : (
+    <LayoutIcon className="size-5 shrink-0" />
+  );
+  // Another subject is another form: nothing half-filled or scrolled carries
+  // over from the one before.
+  const inspectorKey = `${resetSequence}-${
+    addingBlock ? "add" : selectedBlock?.id ?? "frame"
+  }`;
+  const inspectorFields = addingBlock ? (
     <AddBlockPanel
-      key={resetSequence}
-      presentation="inspector"
       canAddBlock={canAddBlock(editor.document)}
       canAddFeaturedProject={canAddFeaturedProject(editor.document)}
       blockCount={entryAnalysis.leafCount}
@@ -495,26 +569,24 @@ export function DesktopMemberPageEditor(props: MemberPageEditorProps) {
         setFrameSelected(false);
         editor.selectBlock(block.id);
         revealRegion(`[data-block-id="${block.id}"]`);
-        scheduleFocusById(blockSelectControlId(block.id));
+        if (desktopLayout) {
+          scheduleFocusById(blockSelectControlId(block.id));
+        } else {
+          // The sheet stays up with the new block's form. Closing it leads to
+          // the block, not to the button that started all this.
+          inspectorReturnElement.current = null;
+          inspectorReturnId.current = blockSelectControlId(block.id);
+        }
       }}
     />
-  );
-
-  const addingBlock = inspectorSubject === "add-block";
-  const inspectorTitle = addingBlock
-    ? "Add a block"
-    : selectedBlock
-      ? `${blockTypeLabel(selectedBlock.type)} settings`
-      : frameSelected
-        ? "Profile header"
-        : "Nothing selected";
-  const inspectorFields = addingBlock ? (
-    addBlockPanel
   ) : selectedBlock ? (
     <BlockInspector
       block={selectedBlock}
       nextId={idGenerator}
       assets={assets}
+      besideProfile={
+        getHeaderSlotBlock(editor.document)?.id === selectedBlock.id
+      }
       richTextTransient={richTextTransients[selectedBlock.id]}
       onRichTextTransientChange={(draft) => {
         if (!draft) setPublishErrors([]);
@@ -541,6 +613,7 @@ export function DesktopMemberPageEditor(props: MemberPageEditorProps) {
       frame={editor.document.frame}
       assets={assets}
       onChange={(patch) => editor.updateFrameFields(patch)}
+      onOpenDesign={openDesign}
     />
   ) : (
     <EditorInspectorEmptyState
@@ -580,289 +653,382 @@ export function DesktopMemberPageEditor(props: MemberPageEditorProps) {
           assets={assets}
           referencedAssetIds={referencedAssetIds}
           onAssetsChange={setAssets}
-          layout="rail"
         />
       }
     />
   );
 
+  function openRailSheet(tab: EditorRailTab): void {
+    setRailTab(tab);
+    setRailSheetOpen(true);
+  }
+
   return (
-    <section
-      ref={rootRef}
-      id="edit-page"
-      aria-labelledby="edit-page-heading"
-      data-editor-workspace="app-shell"
-      className="flex min-w-0 flex-col xl:h-[calc(100dvh-var(--nav-height))] xl:overflow-hidden"
-    >
-      <h2 id="edit-page-heading" className="sr-only">
-        Edit your page
-      </h2>
+    <ImageUploadProvider value={uploads}>
+      <section
+        ref={rootRef}
+        id="edit-page"
+        aria-labelledby="edit-page-heading"
+        data-editor-workspace="app-shell"
+        className="flex h-[calc(100dvh-var(--nav-height))] min-w-0 flex-col overflow-hidden"
+      >
+        <h2 id="edit-page-heading" className="sr-only">
+          Edit your page
+        </h2>
 
-      <div className="sticky top-0 z-30 shrink-0 xl:static">
-        <EditorTopBar
-          slug={props.slug}
-          editor={editor}
-          mode={mode}
-          publishErrors={publishErrors}
-          onModeChange={(next) => {
-            if (next === "preview") {
-              setInspectorOpen(false);
-              setRailSheetOpen(false);
-              setPendingFocus(null);
+        <div className="relative z-30 shrink-0">
+          <EditorTopBar
+            slug={props.slug}
+            editor={editor}
+            mode={mode}
+            publishErrors={publishErrors}
+            onModeChange={changeMode}
+            onPublish={(invoker) => void handlePublish(invoker)}
+            onReset={() => void handleReset()}
+          />
+          <EditorNoticeStrip
+            editor={editor}
+            publishErrors={publishErrors}
+            onFocusFirstError={() =>
+              focusValidationTarget(
+                validation.messages.length > 0
+                  ? validation
+                  : transientRichTextValidation,
+                document.getElementById(PUBLISH_CONTROL_ID) ?? rootRef.current!,
+              )
             }
-            setMode(next);
-          }}
-          onPublish={(invoker) => void handlePublish(invoker)}
-          onReset={() => void handleReset()}
-        />
-        <EditorNoticeStrip
-          editor={editor}
-          publishErrors={publishErrors}
-          onFocusFirstError={() =>
-            focusValidationTarget(
-              validation.messages.length > 0
-                ? validation
-                : transientRichTextValidation,
-              document.getElementById(PUBLISH_CONTROL_ID) ?? rootRef.current!,
-            )
-          }
-        />
-      </div>
+          />
+        </div>
 
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col xl:flex-row">
-        {/*
-          * Gated on the media query, not just on a `hidden xl:flex` class: the
-          * rail carries fixed control ids, and rendering it here as well as in
-          * the sheet would put every one of them in the document twice.
-          */}
-        {!previewing && desktopLayout ? (
-          <aside
-            aria-label="Page tools"
-            data-editor-rail-region="true"
-            className="hidden min-h-0 w-[19rem] shrink-0 border-r-2 border-ink bg-surface xl:flex xl:flex-col 2xl:w-[23rem]"
-          >
-            {rail}
-          </aside>
-        ) : null}
-
-        <div
-          ref={canvasRef}
-          data-editor-canvas="true"
-          className="min-h-0 min-w-0 flex-1 overflow-x-clip bg-ink/[0.07] px-4 py-8 sm:px-8 sm:py-10 xl:overflow-y-auto xl:overscroll-contain"
-        >
+        <div className={shellStyles.workbench} data-mode={mode}>
           {/*
-            * The sheet is the member's page, so the sheet is what wears their
-            * theme: stock, texture, rule, and shadow all the way to its edge.
-            * Painting it further in left a coloured rectangle floating on HAM
-            * paper with an untextured margin around it. Panel scope keeps that
-            * to the sheet, so the workbench holding it stays house-coloured.
+            * Gated on the media query, not just on a `hidden xl:flex` class: the
+            * rail carries fixed control ids, and rendering it here as well as in
+            * the sheet would put every one of them in the document twice.
             */}
-          <div
-            data-editor-sheet="true"
-            data-member-theme-surface="true"
-            data-theme-scope="panel"
-            data-theme-id={liveTheme.themeId}
-            data-accent-id={liveTheme.accentId}
-            style={memberThemeStyle(liveTheme)}
-            className={`${themeStyles.themeSurface} mx-auto min-w-0 max-w-[62rem] border-2 border-ink px-5 pt-20 pb-16 shadow-[6px_6px_0_0_var(--color-ink)] sm:px-10 sm:shadow-[10px_10px_0_0_var(--color-ink)]`}
-          >
-            <EditorCanvasLazyDnd
-              document={editor.document}
-              theme={liveTheme}
-              assetMetadata={liveAssetMetadata}
-              selection={selection}
-              interactive={!previewing}
-              frameInvalid={validation.frameInvalid}
-              invalidBlockIds={invalidBlockIds}
-              dndContextId={memberPageDndContextId(props.slug)}
-              onReorder={(blockId, targetIndex) => {
-                const result = editor.reorderBlock(blockId, targetIndex);
-                if (result.status === "ok") {
-                  setFrameSelected(false);
-                  // A row drag reports the row's representative child; focus
-                  // lands on the handle the row actually owns.
-                  const descriptor =
-                    entryAnalysis.entryDescriptorFor(blockId);
-                  scheduleFocusById(
-                    blockDragHandleId(descriptor?.key ?? blockId),
-                  );
-                }
-              }}
-              onAnnounce={editor.announce}
-              callbacks={{
-                onSelectFrame: (invoker) => selectFrame(invoker),
-                onSelectBlock: (blockId, invoker) => selectBlock(blockId, invoker),
-                onDuplicate: (blockId) => {
-                  const result = editor.duplicateBlock(blockId);
-                  if (result.status === "ok" && result.duplicatedId) {
-                    setFrameSelected(false);
-                    scheduleFocusById(blockSelectControlId(result.duplicatedId));
-                  }
-                },
-                onDelete: (blockId) => {
-                  const result = editor.deleteBlock(blockId);
-                  if (result.status !== "ok" || !result.removed) return;
-                  setInspectorOpen(false);
-                  const nextIndex = Math.min(
-                    result.removed.index,
-                    result.document.blocks.length - 1,
-                  );
-                  const nextEntry = result.document.blocks[nextIndex];
-                  const nextBlockId = nextEntry
-                    ? nextEntry.type === "row"
-                      ? nextEntry.blocks[0].id
-                      : nextEntry.id
-                    : null;
-                  if (nextBlockId) {
-                    editor.selectBlock(nextBlockId);
-                    setFrameSelected(false);
-                    scheduleFocusById(blockSelectControlId(nextBlockId));
-                  } else {
-                    // Nothing left to select. Land on the profile header,
-                    // which is the one region a page always has, rather than
-                    // dropping focus to the document with the block gone.
-                    editor.selectBlock(null);
-                    setFrameSelected(true);
-                    scheduleFocusById(FRAME_SELECT_CONTROL_ID);
-                  }
-                },
-                onMove: (blockId, direction) => {
-                  if (editor.moveBlock(blockId, direction)) {
-                    setFrameSelected(false);
-                    scheduleFocusById(blockSelectControlId(blockId));
-                  }
-                },
-                // Refocus the child because splitting replaces its row chrome.
-                onTakeOutOfRow: (blockId) => {
-                  if (editor.splitRow(blockId)) {
-                    setFrameSelected(false);
-                    scheduleFocusById(blockSelectControlId(blockId));
-                  }
-                },
-              }}
-            />
-          </div>
+          {editing && desktopLayout ? (
+            <aside
+              aria-label="Page tools"
+              data-editor-rail-region="true"
+              className="hidden min-h-0 w-68 shrink-0 border-r-2 border-ink bg-surface xl:flex xl:flex-col 2xl:w-80"
+            >
+              {rail}
+            </aside>
+          ) : null}
 
-          {!previewing && editor.undoable ? (
-            <div className="mx-auto mt-6 flex max-w-[62rem] min-w-0 flex-wrap items-center justify-between gap-3 border-2 border-ink bg-surface p-4">
-              <p className="text-sm font-bold">
-                Deleted {editor.undoable.label}.
-              </p>
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  className={EDITOR_QUIET_CONTROL}
-                  onClick={() => {
-                    const restoredId = editor.undoable?.block.id;
-                    const result = editor.undoDelete();
-                    if (restoredId && result?.status === "ok") {
-                      setFrameSelected(false);
-                      scheduleFocusById(blockSelectControlId(restoredId));
-                    }
-                  }}
+          {mode === "design" ? (
+            <aside
+              aria-label="Design"
+              data-editor-design="true"
+              className={shellStyles.design}
+            >
+              <DesignPanel
+                key={resetSequence}
+                frame={editor.document.frame}
+                assets={assets}
+                canUndo={lookHistory.length > 0}
+                onChange={applyLook}
+                onUndo={undoLook}
+                onShow={showDesignArea}
+                onEditProfile={editPortrait}
+              />
+            </aside>
+          ) : null}
+
+          <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+            <div
+              ref={canvasRef}
+              data-editor-canvas="true"
+              className={`flex min-h-0 min-w-0 flex-1 flex-col overflow-x-clip overflow-y-auto overscroll-contain bg-ink/10 sm:p-5 ${
+                editing ? "" : "min-[56rem]:pr-21"
+              }`}
+            >
+              <div
+                className={`mx-auto flex w-full min-w-0 shrink-0 grow flex-col border-ink sm:border-2 sm:shadow-[6px_6px_0_0_var(--color-ink)] ${
+                  PAGE_WIDTHS.find(
+                    ({ id }) => id === (editing ? "desktop" : pageWidth),
+                  )!.className
+                }`}
+              >
+                {/*
+                  * The sheet is the member's page, so the sheet is what wears
+                  * their theme all the way to its edge. Panel scope keeps it to
+                  * the sheet, so the workbench holding it stays house-coloured.
+                  */}
+                <div
+                  data-editor-sheet="true"
+                  data-member-theme-surface="true"
+                  data-theme-scope="panel"
+                  data-theme-id={liveTheme.themeId}
+                  data-accent-id={liveTheme.accentId}
+                  data-pattern={livePattern}
+                  style={memberThemeStyle(liveTheme)}
+                  className={`${themeStyles.themeSurface} min-w-0 grow px-5 pb-16 ${
+                    editing
+                      ? "pt-18 sm:px-8 2xl:px-10"
+                      : pageWidth === "phone"
+                        ? "pt-8"
+                        : "pt-8 sm:px-9 sm:pt-12 2xl:px-10"
+                  }`}
                 >
-                  Undo
-                </button>
-                <button
-                  type="button"
-                  className={EDITOR_QUIET_CONTROL}
-                  onClick={() => editor.dismissUndo()}
-                >
-                  Dismiss
-                </button>
+                  <EditorCanvasLazyDnd
+                    document={editor.document}
+                    theme={liveTheme}
+                    assetMetadata={liveAssetMetadata}
+                    selection={selection}
+                    interactive={editing}
+                    frameInvalid={validation.frameInvalid}
+                    invalidBlockIds={invalidBlockIds}
+                    dndContextId={memberPageDndContextId(props.slug)}
+                    onReorder={(blockId, targetIndex) => {
+                      const result = editor.reorderBlock(blockId, targetIndex);
+                      if (result.status === "ok") {
+                        setFrameSelected(false);
+                        // A row drag reports the row's representative child;
+                        // focus lands on the handle the row actually owns.
+                        const descriptor =
+                          entryAnalysis.entryDescriptorFor(blockId);
+                        scheduleFocusById(
+                          blockDragHandleId(descriptor?.key ?? blockId),
+                        );
+                      }
+                    }}
+                    onAnnounce={editor.announce}
+                    callbacks={{
+                      onSelectFrame: (invoker) => selectFrame(invoker),
+                      onSelectBlock: (blockId, invoker) =>
+                        selectBlock(blockId, invoker),
+                      onDuplicate: (blockId) => {
+                        const result = editor.duplicateBlock(blockId);
+                        if (result.status === "ok" && result.duplicatedId) {
+                          setFrameSelected(false);
+                          scheduleFocusById(
+                            blockSelectControlId(result.duplicatedId),
+                          );
+                        }
+                      },
+                      onDelete: (blockId) => {
+                        const result = editor.deleteBlock(blockId);
+                        if (result.status !== "ok" || !result.removed) return;
+                        setInspectorOpen(false);
+                        const nextIndex = Math.min(
+                          result.removed.index,
+                          result.document.blocks.length - 1,
+                        );
+                        const nextEntry = result.document.blocks[nextIndex];
+                        const nextBlockId = nextEntry
+                          ? nextEntry.type === "row"
+                            ? nextEntry.blocks[0].id
+                            : nextEntry.id
+                          : null;
+                        if (nextBlockId) {
+                          editor.selectBlock(nextBlockId);
+                          setFrameSelected(false);
+                          scheduleFocusById(blockSelectControlId(nextBlockId));
+                        } else {
+                          // Nothing left to select. Land on the profile header,
+                          // which is the one region a page always has, rather
+                          // than dropping focus with the block gone.
+                          editor.selectBlock(null);
+                          setFrameSelected(true);
+                          scheduleFocusById(FRAME_SELECT_CONTROL_ID);
+                        }
+                      },
+                      onMove: (blockId, direction) => {
+                        if (editor.moveBlock(blockId, direction)) {
+                          setFrameSelected(false);
+                          scheduleFocusById(blockSelectControlId(blockId));
+                        }
+                      },
+                      // Refocus the child because splitting replaces its row
+                      // chrome.
+                      onTakeOutOfRow: (blockId) => {
+                        if (editor.splitRow(blockId)) {
+                          setFrameSelected(false);
+                          scheduleFocusById(blockSelectControlId(blockId));
+                        }
+                      },
+                    }}
+                  />
+                </div>
               </div>
             </div>
+
+            {!editing ? (
+              <PageWidthSwitch value={pageWidth} onChange={setPageWidth} />
+            ) : null}
+
+            {editing && editor.undoable ? (
+              <div className="pointer-events-none absolute inset-x-3 bottom-3 z-30 flex justify-center">
+                <div className="pointer-events-auto flex min-w-0 items-center gap-2 border-2 border-ink bg-surface py-1.5 pr-1.5 pl-4 shadow-[4px_4px_0_0_var(--color-ink)]">
+                  <p className="mr-2 min-w-0 truncate text-sm font-bold">
+                    Deleted {editor.undoable.label}.
+                  </p>
+                  <button
+                    type="button"
+                    className={`${EDITOR_CONTROL} shrink-0`}
+                    onClick={() => {
+                      const restoredId = editor.undoable?.block.id;
+                      const result = editor.undoDelete();
+                      if (restoredId && result?.status === "ok") {
+                        setFrameSelected(false);
+                        scheduleFocusById(blockSelectControlId(restoredId));
+                      }
+                    }}
+                  >
+                    <UndoIcon />
+                    Undo
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Dismiss"
+                    className={EDITOR_ICON_CONTROL}
+                    onClick={() => editor.dismissUndo()}
+                  >
+                    <CloseIcon />
+                  </button>
+                </div>
+              </div>
+            ) : null}
+          </div>
+
+          {editing && desktopLayout ? (
+            <aside
+              aria-label="Inspector"
+              data-editor-inspector="true"
+              className="hidden min-h-0 w-84 shrink-0 flex-col border-l-2 border-ink bg-surface xl:flex 2xl:w-100"
+            >
+              <div className="flex min-h-12 shrink-0 items-center gap-2.5 border-b border-ink/25 bg-paper px-4 py-1">
+                {inspectorIcon}
+                <h3 className="min-w-0 flex-1 truncate font-bold">
+                  {inspectorTitle}
+                </h3>
+                {addingBlock ? (
+                  <button
+                    type="button"
+                    className={`${EDITOR_CONTROL} -mr-2 shrink-0 border-transparent bg-transparent`}
+                    onClick={() => setInspectorSubject("selection")}
+                  >
+                    <CloseIcon />
+                    Cancel
+                  </button>
+                ) : null}
+              </div>
+              <div
+                key={inspectorKey}
+                className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain p-4 2xl:p-5"
+              >
+                {inspectorFields}
+              </div>
+            </aside>
           ) : null}
         </div>
 
-        {!previewing && desktopLayout ? (
-          <aside
-            aria-label="Inspector"
-            data-editor-inspector="true"
-            className="hidden min-h-0 w-[21rem] shrink-0 flex-col border-l-2 border-ink bg-surface xl:flex 2xl:w-[26rem]"
+        {editing ? (
+          <div
+            data-editor-tool-bar="true"
+            className="flex shrink-0 gap-2 border-t-2 border-ink bg-surface px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] xl:hidden"
           >
-            <div className="flex shrink-0 items-center justify-between gap-3 border-b-2 border-ink px-4 py-3">
-              <h3 className="min-w-0 truncate text-xs font-bold tracking-[0.18em] text-muted uppercase">
-                {inspectorTitle}
-              </h3>
-              {addingBlock ? (
-                <button
-                  type="button"
-                  className={`${EDITOR_QUIET_CONTROL} shrink-0`}
-                  onClick={() => setInspectorSubject("selection")}
-                >
-                  <CloseIcon />
-                  Cancel
-                </button>
-              ) : null}
-            </div>
-            <div className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain p-4">
-              {inspectorFields}
-            </div>
-          </aside>
+            <button
+              type="button"
+              className={`${EDITOR_CONTROL} flex-1`}
+              onClick={() => openRailSheet("outline")}
+            >
+              Outline
+            </button>
+            <button
+              type="button"
+              className={`${EDITOR_CONTROL} flex-1 whitespace-nowrap max-sm:px-1.5`}
+              onClick={() => openRailSheet("images")}
+            >
+              Images ({assets.length})
+            </button>
+            <button
+              type="button"
+              className={`${EDITOR_CONTROL} flex-1`}
+              disabled={!canAddBlock(editor.document)}
+              onClick={(event) => startAddingBlock(event.currentTarget)}
+            >
+              <PlusIcon />
+              Add
+            </button>
+          </div>
         ) : null}
-      </div>
 
-      {!previewing && !desktopLayout ? (
-        <div className="sticky bottom-0 z-30 flex shrink-0 gap-2 border-t-2 border-ink bg-surface px-4 py-2 xl:hidden">
-          <button
-            type="button"
-            className={`${EDITOR_QUIET_CONTROL} flex-1`}
-            onClick={() => {
-              setRailTab("outline");
-              setRailSheetOpen(true);
-            }}
+        {editing && !desktopLayout && railSheetOpen ? (
+          <MobileInspectorSheet
+            title="Page tools"
+            flush
+            description="Choose a part of your page, or manage its images."
+            titleId={RAIL_SHEET_TITLE_ID}
+            descriptionId={RAIL_SHEET_DESCRIPTION_ID}
+            onClose={() => setRailSheetOpen(false)}
           >
-            Outline
-          </button>
-          <button
-            type="button"
-            className={`${EDITOR_QUIET_CONTROL} flex-1`}
-            onClick={() => {
-              setRailTab("images");
-              setRailSheetOpen(true);
-            }}
+            {rail}
+          </MobileInspectorSheet>
+        ) : null}
+
+        {editing && !desktopLayout && inspectorOpen ? (
+          <MobileInspectorSheet
+            key={inspectorKey}
+            title={inspectorTitle}
+            titleId="mobile-inspector-title"
+            descriptionId="mobile-inspector-description"
+            onClose={closeInspectorSheet}
           >
-            Images ({assets.length})
-          </button>
-        </div>
-      ) : null}
+            {inspectorFields}
+          </MobileInspectorSheet>
+        ) : null}
 
-      {!previewing && !desktopLayout && railSheetOpen ? (
-        <MobileInspectorSheet
-          kicker="Page tools"
-          title={railTab === "outline" ? "Outline" : "Images"}
-          description="Choose a part of your page, or manage its images."
-          titleId={RAIL_SHEET_TITLE_ID}
-          descriptionId={RAIL_SHEET_DESCRIPTION_ID}
-          onClose={() => setRailSheetOpen(false)}
+        <p
+          key={editor.announcementSequence}
+          aria-live="polite"
+          aria-atomic="true"
+          aria-relevant="additions text"
+          role="status"
+          className="sr-only"
         >
-          {rail}
-        </MobileInspectorSheet>
-      ) : null}
+          {editor.announcement}
+        </p>
+      </section>
+    </ImageUploadProvider>
+  );
+}
 
-      {!previewing && !desktopLayout && inspectorOpen ? (
-        <MobileInspectorSheet
-          title={inspectorTitle}
-          titleId="mobile-inspector-title"
-          descriptionId="mobile-inspector-description"
-          onClose={closeInspectorSheet}
+/**
+ * Shows the page as wide as a phone, a tablet or a computer would.
+ *
+ * Pages answer to the width of their sheet, so narrowing the sheet is all it
+ * takes. It stands upright in a margin the canvas keeps free for it, so it
+ * covers nothing, and is left out where the window is hardly wider than a phone.
+ */
+function PageWidthSwitch({
+  value,
+  onChange,
+}: {
+  value: PageWidth;
+  onChange: (width: PageWidth) => void;
+}) {
+  return (
+    <div
+      role="group"
+      aria-label="Page width"
+      className="absolute top-1/2 right-5 z-30 hidden -translate-y-1/2 flex-col border-2 border-ink bg-surface min-[56rem]:flex"
+    >
+      {PAGE_WIDTHS.map(({ id, label, Icon }) => (
+        <button
+          key={id}
+          type="button"
+          aria-pressed={value === id}
+          aria-label={label}
+          title={label}
+          className="grid size-11 place-items-center text-ink transition-colors hover:bg-paper focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-interactive-blue aria-pressed:bg-ink aria-pressed:hover:bg-ink aria-pressed:text-paper"
+          onClick={() => onChange(id)}
         >
-          {inspectorFields}
-        </MobileInspectorSheet>
-      ) : null}
-
-      <p
-        key={editor.announcementSequence}
-        aria-live="polite"
-        aria-atomic="true"
-        aria-relevant="additions text"
-        role="status"
-        className="sr-only"
-      >
-        {editor.announcement}
-      </p>
-    </section>
+          <Icon className="size-5" />
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -880,7 +1046,7 @@ export function EditorInspectorEmptyState({
       </p>
       <button
         type="button"
-        className={`${EDITOR_QUIET_CONTROL} mt-5`}
+        className={`${EDITOR_CONTROL} mt-5`}
         onClick={onSelectFrame}
       >
         Edit profile header

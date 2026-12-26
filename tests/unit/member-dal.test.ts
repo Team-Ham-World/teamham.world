@@ -28,6 +28,7 @@ import {
   setMemberPublication,
   updateOwnedMemberPage,
 } from "@/lib/members/dal";
+import { resolveRenderableThemeAccent } from "@/lib/members/v2/themes";
 import { updateMemberPageAction } from "@/app/m/[member]/actions";
 
 const MEMBER_ACCOUNT = {
@@ -572,6 +573,8 @@ describe("member data access authorization", () => {
       slug: "hamfriend",
       display_name: "HAM Friend",
       blurb: "Makes tiny tools.",
+      theme: { id: "midnight", accentId: "flamingo" },
+      portrait_asset_id: IMPORTED_ARTWORK_ASSET_ID,
       owner_account_id: MEMBER_ACCOUNT.id,
       is_published: true,
     }]);
@@ -579,11 +582,33 @@ describe("member data access authorization", () => {
       slug: "hamfriend",
       displayName: "HAM Friend",
       blurb: "Makes tiny tools.",
+      palette: resolveRenderableThemeAccent("midnight", "flamingo")?.tokens,
+      portraitAssetId: IMPORTED_ARTWORK_ASSET_ID,
     }]);
-    expect(mocks.query.mock.calls[0][0].join("?")).toContain("is_published = TRUE");
-    expect(mocks.query.mock.calls[0][0].join("?")).toContain(
-      "moderation_hold = FALSE",
-    );
+    const query = mocks.query.mock.calls[0][0].join("?");
+    expect(query).toContain("is_published = TRUE");
+    expect(query).toContain("moderation_hold = FALSE");
+    // A portrait only shows up here while it could also be served: ready, not
+    // being deleted, and belonging to this very page.
+    expect(query).toContain("asset.member_page_id = page.id");
+    expect(query).toContain("asset.status = 'ready'");
+    expect(query).toContain("asset.deletion_claimed_at IS NULL");
+  });
+
+  it("falls back to HAM's own colours instead of failing the directory", async () => {
+    const row = { slug: "hamfriend", display_name: "HAM Friend", blurb: null };
+    mocks.query.mockResolvedValueOnce([
+      { ...row, theme: null, portrait_asset_id: null },
+      { ...row, theme: { id: "nightshift", accentId: "default" }, portrait_asset_id: "nope" },
+      { ...row, theme: { id: "paper", accentId: 7 }, portrait_asset_id: 7 },
+      { ...row, theme: "paper" },
+    ]);
+    const members = await listPublishedMembers();
+    expect(members).toHaveLength(4);
+    for (const member of members) {
+      expect(member.palette).toBeNull();
+      expect(member.portraitAssetId).toBeNull();
+    }
   });
 
   it("fails closed when persisted public content no longer passes write validation", async () => {

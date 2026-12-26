@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import { MemberPageV2View } from "@/components/member-page-v2/MemberPageV2View";
 import {
   MEMBER_PAGE_PUBLIC_IMAGE_SIZES,
+  MEMBER_PAGE_PUBLIC_ROW_COLUMN_SIZES,
   renderMemberPageV2LeafBlock,
 } from "@/components/member-page-v2/blocks/MemberPageV2LeafBlock";
 import { memberPageV2LeafRenderable } from "@/components/member-page-v2/page-composition";
@@ -20,6 +21,7 @@ import type {
 } from "@/lib/members/v2/document";
 import { extractMemberPageAssetIds } from "@/lib/members/v2/asset-references";
 import {
+  MEMBER_THEME_PATTERNS,
   PAPER_DEFAULT_ACCENT_ID,
   getEnabledMemberThemes,
   resolveEnabledThemeAccent,
@@ -50,6 +52,19 @@ const ASSET_METADATA = new Map([
   ["asset-2", { width: 1600, height: 900, mimeType: "image/png" }],
   ["portrait-1", { width: 400, height: 400, mimeType: "image/webp" }],
 ]);
+
+/*
+ * Geometry lives in style sheets and answers to the width of the sheet, which
+ * markup alone cannot show. Where it matters the rule itself is read.
+ */
+function rendererStyles(file: string): Promise<string> {
+  return readFile(
+    path.join(process.cwd(), "src/components/member-page-v2", file),
+    "utf8",
+  );
+}
+const pageLayoutStyles = () => rendererStyles("MemberPageV2View.module.css");
+const blockStyles = () => rendererStyles("blocks/blocks.module.css");
 
 describe("MemberPageV2View frame", () => {
   it("renders the structural member identity with exactly one h1", () => {
@@ -335,8 +350,10 @@ describe("MemberPageV2View rich-text block", () => {
     expect(html).toContain("<em");
     expect(html).toContain("italic text");
     expect(html).toContain('<a href="https://example.com"');
+    // A link inside a sentence is underlined and keeps the line's own height;
+    // a 44px box there would tear the paragraph apart.
     expect(html).toContain(
-      'href="https://example.com" rel="noopener noreferrer" class="inline-flex min-h-11',
+      'href="https://example.com" rel="noopener noreferrer" class="ink-link"',
     );
     expect(html).toContain("link");
     expect(html).toContain("<ul");
@@ -436,26 +453,21 @@ describe("MemberPageV2View rich-text block", () => {
     );
 
     expect(html).toContain(
-      '<p class="mt-4 first:mt-0 leading-relaxed text-center">',
+      '<p class="text-center"><span>Centered paragraph</span></p>',
     );
-    expect(html).toContain("Centered paragraph");
     expect(html).toContain(
-      '<h2 class="font-display text-2xl leading-tight mt-12 first:mt-0 sm:text-3xl text-right">',
+      '<h2 class="font-display text-right"><span>Right heading</span></h2>',
     );
-    expect(html).toContain("Right heading");
     expect(html).toContain(
-      '<p class="mt-4 first:mt-0 leading-relaxed text-right">',
+      '<li><p class="text-right"><span>Nested aligned</span></p></li>',
     );
-    expect(html).toContain("Nested aligned");
-    expect(html).toContain(
-      '<p class="mt-4 first:mt-0 leading-relaxed"><span>Default paragraph</span></p>',
-    );
+    expect(html).toContain("<p><span>Default paragraph</span></p>");
     expect(html).not.toContain("text-align:");
   });
 });
 
 describe("MemberPageV2View project blocks", () => {
-  it("preserves profile/showcase ordering and desktop columns", () => {
+  it("preserves profile/showcase ordering and desktop columns", async () => {
     const doc: MemberPageDocumentV2 = {
       ...MINIMAL_DOC,
       blocks: [
@@ -485,8 +497,15 @@ describe("MemberPageV2View project blocks", () => {
 
     expect(html).toContain('data-member-layout="showcase"');
     expect(html).toContain('data-profile-showcase="true"');
-    expect(html).toContain(
-      "lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]",
+    expect(html.match(/data-header-slot="true"/g)).toHaveLength(1);
+    // Two columns once the sheet itself is wide enough, the first block in the
+    // second one. The list keeps its order and only lends its items out.
+    const css = await pageLayoutStyles();
+    expect(css).toMatch(
+      /@container page \(min-width: 54rem\) \{[^@]*\.layout\[data-profile-showcase="true"\] \{\s*grid-template-columns: minmax\(0, 5fr\) minmax\(0, 7fr\);/u,
+    );
+    expect(css).toMatch(
+      /\.layout\[data-profile-showcase="true"\] > \.entries \{\s*display: contents;/u,
     );
     expect(html).toContain('data-featured-project-layout="showcase"');
     expect(html).toContain("Showcase");
@@ -543,7 +562,7 @@ describe("MemberPageV2View project blocks", () => {
       html.indexOf("Written after the showcase."),
     );
     // The showcase is not repeated in the body below it.
-    expect(html.match(/Kept Showcase/g)).toHaveLength(1);
+    expect(html.match(/>Kept Showcase</g)).toHaveLength(1);
   });
 
   it("gives the Showcase slot up when another block is moved to the front", () => {
@@ -842,10 +861,9 @@ describe("MemberPageV2View project blocks", () => {
       />
     );
 
-    expect(html).toContain('href="https://game.example"');
-    expect(html).toContain('rel="noopener noreferrer"');
+    // A page full of buttons that all say "Visit" is no help read out loud.
     expect(html).toContain(
-      'href="https://game.example" rel="noopener noreferrer" class="inline-flex min-h-11',
+      '<a href="https://game.example" rel="noopener noreferrer" aria-label="Visit External Project" class="btn">',
     );
   });
 });
@@ -914,7 +932,7 @@ describe("MemberPageV2View image and gallery blocks", () => {
     expect(html).not.toContain("Should not render");
   });
 
-  it("contains wide images within the HAM page width and responsive gutters", () => {
+  it("contains wide images within the sheet they lie on", async () => {
     const doc: MemberPageDocumentV2 = {
       ...MINIMAL_DOC,
       blocks: [
@@ -941,9 +959,45 @@ describe("MemberPageV2View image and gallery blocks", () => {
     );
 
     expect(html).toContain('data-image-variant="wide"');
-    expect(html).toContain("card-tilt w-full max-w-full");
-    expect(html).toContain("(min-width: 1024px) 960px");
+    // No measure of its own, so it takes the room it is given and no more.
+    expect(html).not.toMatch(/data-image-variant="wide"[^>]*data-measure/u);
+    expect(html).toContain(`sizes="${MEMBER_PAGE_PUBLIC_IMAGE_SIZES.wide}"`);
     expect(html).not.toMatch(/class="[^"]*-mx-/u);
+    const css = await blockStyles();
+    expect(css).toMatch(/\n\.image \{[^}]*width: 100%;\s*height: auto;/u);
+    expect(css).not.toContain("100vw");
+  });
+
+  it("offers a picture in the sizes a screen needs, never a stretched one", () => {
+    const html = renderToStaticMarkup(
+      <MemberPageV2View
+        document={{
+          ...MINIMAL_DOC,
+          blocks: [
+            {
+              id: "img-sizes",
+              type: "image",
+              variant: "framed",
+              image: { assetId: "asset-2", alt: "Sized", decorative: false },
+              caption: null,
+            },
+          ],
+        }}
+        theme={PAPER_THEME}
+        assetMetadata={ASSET_METADATA}
+      />,
+    );
+
+    const srcSet = html.match(/srcSet="([^"]+)"/iu)?.[1].split(", ") ?? [];
+    const widths = srcSet.map((entry) => Number(entry.match(/ (\d+)w$/u)?.[1]));
+    // Asset 2 is 1600 wide: smaller copies up to that, then the original.
+    expect(widths.length).toBeGreaterThan(2);
+    expect(widths).toEqual([...widths].sort((a, b) => a - b));
+    expect(widths.at(-1)).toBe(1600);
+    expect(srcSet.at(-1)).toBe("/member-assets/asset-2 1600w");
+    for (const entry of srcSet) {
+      expect(entry).toMatch(/^\/member-assets\/asset-2(\?w=\d+)? \d+w$/u);
+    }
   });
 
   it("renders gallery with grid and strip variants", () => {
@@ -1030,14 +1084,11 @@ describe("MemberPageV2View additional blocks", () => {
     );
 
     expect(html).toContain("Documentation");
-    expect(html).toContain('href="https://docs.example.com"');
     expect(html).toContain("Read the docs.");
     expect(html).toContain("Blog");
-    expect(html).toContain('href="https://blog.example.com"');
-    expect(html).toContain('rel="noopener noreferrer"');
-    expect(html).toContain(
-      'href="https://docs.example.com" rel="noopener noreferrer" class="inline-flex min-h-11',
-    );
+    for (const url of ["https://docs.example.com", "https://blog.example.com"]) {
+      expect(html).toContain(`<a href="${url}" rel="noopener noreferrer"`);
+    }
   });
 
   it("renders callout quote with note and quote variants", () => {
@@ -1135,8 +1186,14 @@ describe("MemberPageV2View theme application", () => {
         expect(html).toContain("Make the useful thing delightful.");
         expect(html.match(/<h1/g)).toHaveLength(1);
 
+        // The registry's seven colours and, on dark paper, a shadow worked out
+        // from two of them. Nothing else on the page is a colour.
+        const shadow = html.match(/--member-shadow:(#[0-9a-f]{6})/u)?.[1];
         const renderedHexes = new Set(html.match(/#[0-9a-f]{6}/giu) ?? []);
-        expect(renderedHexes).toEqual(new Set(Object.values(theme.tokens)));
+        expect(renderedHexes).toEqual(
+          new Set([...Object.values(theme.tokens), shadow]),
+        );
+        expect(shadow === theme.tokens.ink).toBe(theme.tone === "light");
         expect(JSON.stringify(document)).not.toMatch(/#[0-9a-f]{3,8}/iu);
       }
     }
@@ -1171,11 +1228,13 @@ describe("MemberPageV2View theme application", () => {
     }
     expect(globals).toContain('body:has([data-theme-scope="page"])');
 
-    for (const themeId of ["paper", "newsprint", "blueprint", "riso"]) {
-      expect(css).toContain(`[data-theme-id="${themeId}"]`);
+    // Every pattern is drawn for any paper, so none of them may name one.
+    for (const pattern of MEMBER_THEME_PATTERNS) {
+      expect(css).toContain(`.themeSurface[data-pattern="${pattern}"]::before`);
     }
+    expect(css).not.toContain("data-theme-id");
     expect(css).toMatch(
-      /\[data-theme-id="paper"\]::before\s*\{[^}]*display:\s*none;/u,
+      /\[data-pattern="plain"\]::before\s*\{[^}]*display:\s*none;/u,
     );
 
     // A published page's texture is fixed to the window so it fills the sheet;
@@ -1189,10 +1248,10 @@ describe("MemberPageV2View theme application", () => {
     // a canvas nested in a themed sheet cannot double the texture.
     expect(css).not.toMatch(/^\.themeSurface::before/mu);
 
+    // A dark page is dark because its owner chose it, not because of a setting
+    // on somebody's phone, and paper holds still.
     expect(css).not.toContain("prefers-color-scheme");
-    expect(
-      [...css.matchAll(/animation:\s*([^;]+);/gu)].map((match) => match[1].trim()),
-    ).toEqual(["none"]);
+    expect(css).not.toMatch(/animation:/u);
   });
 
   it("installs one reviewed stylesheet and never a document-authored value", () => {
@@ -1215,7 +1274,12 @@ describe("MemberPageV2View theme application", () => {
         const style = html.match(/<style[^>]*>(.*?)<\/style>/u);
         expect(style).not.toBeNull();
         expect(style?.[1]).toMatch(
-          /^:root\{(--member-[a-z-]+:#[0-9a-f]{6};?)+\}$/u,
+          /^:root:has\(\[data-theme-scope="page"\]\[data-theme-id="[a-z]+"\]\[data-accent-id="[a-z-]+"\]\)\{(--member-[a-z-]+:#[0-9a-f]{6};)+--member-scheme:(light|dark)\}$/u,
+        );
+        // React keeps every sheet it has ever installed. Each one has to stand
+        // down once another member's page is showing.
+        expect(style?.[1]).toContain(
+          `[data-theme-id="${theme.themeId}"][data-accent-id="${theme.accentId}"]`,
         );
         expect(html).toContain(
           `data-href="member-theme-${theme.themeId}-${theme.accentId}"`,
@@ -1267,25 +1331,30 @@ function row(
 }
 
 describe("MemberPageV2View rows", () => {
-  it("renders the exact desktop grid for each ratio and stacks below lg", () => {
-    const expectations: ReadonlyArray<
-      [MemberBlockRowRatio, string]
-    > = [
-      [
-        "1:1",
-        "grid grid-cols-1 gap-14 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]",
-      ],
-      [
-        "1:2",
-        "grid grid-cols-1 gap-14 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]",
-      ],
-      [
-        "2:1",
-        "grid grid-cols-1 gap-14 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]",
-      ],
-    ];
+  it("renders the exact columns for each ratio and stacks on a narrow sheet", async () => {
+    const css = await pageLayoutStyles();
+    const columns = {
+      "1:1": "minmax(0, 1fr) minmax(0, 1fr)",
+      "1:2": "minmax(0, 1fr) minmax(0, 2fr)",
+      "2:1": "minmax(0, 2fr) minmax(0, 1fr)",
+    } as const satisfies Record<MemberBlockRowRatio, string>;
 
-    for (const [ratio, gridClass] of expectations) {
+    // One column to begin with; the ratios only exist inside a container
+    // query, so it is the sheet's width that decides and not the window's.
+    expect(css).toMatch(
+      /\n\.row \{[^}]*grid-template-columns: minmax\(0, 1fr\);[^}]*align-items: center;/u,
+    );
+    // Grid children cannot push a track wider than the page.
+    expect(css).toMatch(/\n\.cell \{\s*min-width: 0;/u);
+
+    for (const ratio of ["1:1", "1:2", "2:1"] as const) {
+      const rule = css.indexOf(`.row[data-member-row-ratio="${ratio}"] {`);
+      expect(rule).toBeGreaterThan(-1);
+      expect(css.slice(rule, rule + 160)).toContain(
+        `grid-template-columns: ${columns[ratio]};`,
+      );
+      expect(css.slice(0, rule)).toMatch(/@container page \(min-width: \d+rem\) \{[^@]*$/u);
+
       const doc: MemberPageDocumentV2 = {
         ...MINIMAL_DOC,
         blocks: [row(rowBlock("r-left", "Left side."), rowBlock("r-right", "Right side."), ratio)],
@@ -1298,11 +1367,7 @@ describe("MemberPageV2View rows", () => {
         />,
       );
 
-      expect(html).toContain(gridClass);
-      expect(html).toContain("lg:items-center");
       expect(html).toContain(`data-member-row-ratio="${ratio}"`);
-      // Grid children cannot push a track wider than the page.
-      expect(html).toContain('class="min-w-0"');
     }
   });
 
@@ -1553,7 +1618,7 @@ describe("MemberPageV2View rows", () => {
     expect(html).toContain("The next entry.");
   });
 
-  it("sizes row images by their assigned column at lg, full width below it", () => {
+  it("sizes row images by their assigned column, full width where rows stack", () => {
     const sizesFor = (ratio: MemberBlockRowRatio, side: 0 | 1): string => {
       const left = imageBlockFixture(`img-${ratio}-0`, "asset-1");
       const right = imageBlockFixture(`img-${ratio}-1`, "asset-1");
@@ -1575,24 +1640,14 @@ describe("MemberPageV2View rows", () => {
       return matches[side];
     };
 
-    expect(sizesFor("1:1", 0)).toBe(
-      "(min-width: 1024px) 452px, calc(100vw - 2.5rem)",
-    );
-    expect(sizesFor("1:1", 1)).toBe(
-      "(min-width: 1024px) 452px, calc(100vw - 2.5rem)",
-    );
-    expect(sizesFor("1:2", 0)).toBe(
-      "(min-width: 1024px) 301px, calc(100vw - 2.5rem)",
-    );
-    expect(sizesFor("1:2", 1)).toBe(
-      "(min-width: 1024px) 603px, calc(100vw - 2.5rem)",
-    );
-    expect(sizesFor("2:1", 0)).toBe(
-      "(min-width: 1024px) 603px, calc(100vw - 2.5rem)",
-    );
-    expect(sizesFor("2:1", 1)).toBe(
-      "(min-width: 1024px) 301px, calc(100vw - 2.5rem)",
-    );
+    const { half, third, "two-thirds": twoThirds } =
+      MEMBER_PAGE_PUBLIC_ROW_COLUMN_SIZES;
+    expect(sizesFor("1:1", 0)).toBe(`${half}, 92vw`);
+    expect(sizesFor("1:1", 1)).toBe(`${half}, 92vw`);
+    expect(sizesFor("1:2", 0)).toBe(`${third}, 92vw`);
+    expect(sizesFor("1:2", 1)).toBe(`${twoThirds}, 92vw`);
+    expect(sizesFor("2:1", 0)).toBe(`${twoThirds}, 92vw`);
+    expect(sizesFor("2:1", 1)).toBe(`${third}, 92vw`);
   });
 
   it("fills a wide image's assigned column without changing the variant", () => {
@@ -1614,8 +1669,8 @@ describe("MemberPageV2View rows", () => {
     );
 
     expect(html).toContain('data-image-variant="wide"');
-    expect(html).toContain("card-tilt w-full max-w-full");
-    expect(html).toContain("(min-width: 1024px) 452px");
+    expect(html).toContain(MEMBER_PAGE_PUBLIC_ROW_COLUMN_SIZES.half);
+    expect(html).not.toContain(MEMBER_PAGE_PUBLIC_IMAGE_SIZES.wide);
   });
 });
 

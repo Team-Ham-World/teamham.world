@@ -22,6 +22,7 @@ import type { MemberImageRef } from "@/lib/members/v2/document";
 import { legacyToDoc } from "@/lib/members/v2/legacy-to-doc";
 import { analyzeMemberPageEntries } from "@/lib/members/v2/member-page-entries";
 import { assessLegacyRepresentability } from "@/lib/members/v2/legacy-representability";
+import { resolveRenderableThemeAccent } from "@/lib/members/v2/themes";
 import { parseMemberPageDocumentV2 } from "@/lib/members/v2/validation";
 
 interface MemberPageRow {
@@ -40,6 +41,8 @@ interface DirectoryRow {
   slug: unknown;
   display_name: unknown;
   blurb: unknown;
+  theme?: unknown;
+  portrait_asset_id?: unknown;
 }
 
 export interface ViewerMemberPage {
@@ -312,7 +315,27 @@ function parseDirectoryItem(row: DirectoryRow): MemberDirectoryItem {
     slug: row.slug,
     displayName: row.display_name,
     blurb: parseNullableString(row.blurb, 500),
+    palette: resolveDirectoryPalette(row.theme),
+    portraitAssetId:
+      typeof row.portrait_asset_id === "string" &&
+      isValidUuid(row.portrait_asset_id)
+        ? row.portrait_asset_id
+        : null,
   };
+}
+
+/**
+ * A card's colours are decoration on a public list, so anything unexpected
+ * falls back to HAM's own instead of failing the whole directory. The values
+ * themselves only ever come from the registry.
+ */
+function resolveDirectoryPalette(
+  theme: unknown,
+): MemberDirectoryItem["palette"] {
+  if (typeof theme !== "object" || theme === null) return null;
+  const { id, accentId } = theme as Record<string, unknown>;
+  if (typeof id !== "string" || typeof accentId !== "string") return null;
+  return resolveRenderableThemeAccent(id, accentId)?.tokens ?? null;
 }
 
 export async function listPublishedMembers(
@@ -325,11 +348,24 @@ export async function listPublishedMembers(
       ? Math.min(limit, 100)
       : 100;
   const rows = (await sql`
-    SELECT slug, display_name, blurb
-    FROM public.member_pages
-    WHERE is_published = TRUE
-      AND moderation_hold = FALSE
-    ORDER BY LOWER(display_name), slug
+    SELECT
+      page.slug,
+      page.display_name,
+      page.blurb,
+      page.published_doc->'frame'->'theme' AS theme,
+      (
+        SELECT asset.id::text
+        FROM public.member_page_assets asset
+        WHERE asset.member_page_id = page.id
+          AND asset.id::text =
+            page.published_doc->'frame'->'portrait'->>'assetId'
+          AND asset.status = 'ready'
+          AND asset.deletion_claimed_at IS NULL
+      ) AS portrait_asset_id
+    FROM public.member_pages page
+    WHERE page.is_published = TRUE
+      AND page.moderation_hold = FALSE
+    ORDER BY LOWER(page.display_name), page.slug
     LIMIT ${safeLimit};
   `) as DirectoryRow[];
   return rows.map(parseDirectoryItem);

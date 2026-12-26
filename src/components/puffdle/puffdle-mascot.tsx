@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { PuffdleGameState, PuffdleStats } from "@/lib/puffdle/game";
-import { renderPuff } from "@/lib/puff/render";
+import { drawPuff, placePuff, type PuffLids } from "@/lib/puff/draw";
+import { growCoat } from "@/lib/puff/model";
 
 import styles from "./puffdle-game.module.css";
 
@@ -39,9 +40,8 @@ interface Shockwave {
   maxLife: number;
 }
 
-const COLS = 36;
-const ROWS = 26;
-const CELL_ASPECT = 0.6 / 0.74;
+/** How big she is drawn, in CSS pixels. The canvas holds twice that. */
+const MASCOT_SIZE = 212;
 const BLINK_PERIOD = 4.4;
 const BLINK_SHUT = 0.14;
 
@@ -66,8 +66,7 @@ export function PuffdleMascot({
   isShaking,
   onPoke,
 }: PuffdleMascotProps) {
-  const inkRef = useRef<HTMLPreElement>(null);
-  const accentRef = useRef<HTMLPreElement>(null);
+  const mascotRef = useRef<HTMLCanvasElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const particleCanvasRef = useRef<HTMLCanvasElement>(null);
 
@@ -77,16 +76,6 @@ export function PuffdleMascot({
   const [mascotStatus, setMascotStatus] = useState<"idle" | "evaluating" | "shake" | "won" | "exploding" | "dead">("idle");
   const [speechText, setSpeechText] = useState("Monitoring transmission frequency. 5 letters needed.");
   const [pokeCount, setPokeCount] = useState(0);
-
-  const initialFrame = useMemo(() => {
-    return renderPuff(
-      COLS,
-      ROWS,
-      CELL_ASPECT,
-      { time: 1.2, bob: 0, squash: 0, blink: 1, gazeX: -0.04, gazeY: 0.02 },
-      { yaw: -0.22, pitch: 0.04 },
-    );
-  }, []);
 
   const mascotStatusRef = useRef(mascotStatus);
   useEffect(() => {
@@ -242,13 +231,15 @@ export function PuffdleMascot({
     }
   }, [gameState.status]);
 
-  // Main ASCII Mascot & Particle Animation Loop (Runs continuously on mount)
+  // Mascot and particles, drawn together for as long as the card is up
   useEffect(() => {
     (window as unknown as { __puff_mounted?: boolean }).__puff_mounted = true;
-    const ink = inkRef.current;
-    const accent = accentRef.current;
+    const mascot = mascotRef.current?.getContext("2d");
     const canvas = particleCanvasRef.current;
-    if (!ink || !accent) return;
+    if (!mascot) return;
+    const coat = growCoat(MASCOT_SIZE);
+    const place = placePuff(MASCOT_SIZE);
+    mascot.setTransform(2, 0, 0, 2, 0, 0);
 
     let frameId = 0;
     let lastTime = performance.now();
@@ -276,6 +267,7 @@ export function PuffdleMascot({
       let pitch = 0.04;
       let bob = Math.sin(time * 2.2) * 0.04;
       let blink = blinkAt(time);
+      let lids: PuffLids = "rest";
       const gazeX = -0.04;
       let gazeY = 0.02;
       let activeSquash = squashRef.current;
@@ -290,7 +282,8 @@ export function PuffdleMascot({
         bob = Math.sin(time * 5.0) * 0.12;
         yaw = Math.sin(time * 3.0) * 0.55;
         pitch = Math.cos(time * 4.0) * 0.12 - 0.08;
-        blink = 1.0;
+        blink = 0;
+        lids = "smile";
         gazeY = 0.05;
         activeSquash = Math.sin(time * 8.0) * 0.2;
       } else if (isLost || currentStatus === "dead") {
@@ -298,7 +291,8 @@ export function PuffdleMascot({
         bob = -0.06;
         yaw = -0.15;
         pitch = 0.22; // head hung low
-        blink = 0.08; // X_X slit eyes
+        blink = 0; // eyes screwed up
+        lids = "squeeze";
         activeSquash = 0.55; // squashed flat
       } else {
         // Gentle breathing & head sway
@@ -306,29 +300,24 @@ export function PuffdleMascot({
         pitch += Math.sin(time * 1.2) * 0.04;
       }
 
-      // Render sphere-traced ASCII mascot
+      mascot.clearRect(0, 0, MASCOT_SIZE, MASCOT_SIZE);
+      // She is gone for the peak of the blast.
       if (!isExploding) {
-        const frame = renderPuff(
-          COLS,
-          ROWS,
-          CELL_ASPECT,
+        drawPuff(
+          mascot,
+          coat,
           {
-            time,
-            bob,
+            bob: Math.max(0, bob),
             squash: activeSquash,
             blink,
+            lids,
             gazeX,
             gazeY,
+            loopX: Math.sin(time * 1.1) * 0.05,
           },
-          { yaw, pitch },
+          { yaw, pitch, tilt: isWon ? Math.sin(time * 5) * 0.1 : 0 },
+          place,
         );
-
-        ink.textContent = frame.ink;
-        accent.textContent = frame.accent;
-      } else {
-        // Hide mascot during full blast peak
-        ink.textContent = "";
-        accent.textContent = "";
       }
 
       // Canvas Particle & Shockwave rendering (Explosion & Confetti)
@@ -466,7 +455,7 @@ export function PuffdleMascot({
         <span className={`${styles.statusBadge} ${statusClass}`}>{statusLabel}</span>
       </div>
 
-      {/* ASCII Rendering Stage */}
+      {/* Puff herself */}
       <div
         ref={stageRef}
         className={styles.mascotStage}
@@ -480,24 +469,15 @@ export function PuffdleMascot({
             handlePoke();
           }
         }}
-        aria-label="Interactive ASCII Puff mascot. Click or press Enter to poke."
+        aria-label="Puff. Click or press Enter to poke."
       >
-        {/* Layer 1: Ink (Black) */}
-        <pre
-          ref={inkRef}
+        <canvas
+          ref={mascotRef}
+          width={MASCOT_SIZE * 2}
+          height={MASCOT_SIZE * 2}
           aria-hidden="true"
-          className={styles.asciiLayerInk}
-        >
-          {initialFrame.ink}
-        </pre>
-        {/* Layer 2: Accent (Decorative Red) */}
-        <pre
-          ref={accentRef}
-          aria-hidden="true"
-          className={styles.asciiLayerAccent}
-        >
-          {initialFrame.accent}
-        </pre>
+          className={styles.mascotCanvas}
+        />
 
         {/* Dynamic Canvas for Confetti & Explosions */}
         <canvas

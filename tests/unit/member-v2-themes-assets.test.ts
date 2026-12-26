@@ -7,6 +7,7 @@ import { extractMemberPageAssetIds } from "@/lib/members/v2/asset-references";
 import {
   BLUEPRINT_DEFAULT_ACCENT_ID,
   MEMBER_PAGE_THEME_REGISTRY,
+  MEMBER_THEME_PATTERNS,
   NEWSPRINT_DEFAULT_ACCENT_ID,
   PAPER_DEFAULT_ACCENT_ID,
   RISO_DEFAULT_ACCENT_ID,
@@ -34,39 +35,35 @@ describe("member V2 themes and asset references", () => {
       interactiveBlue: "#1d4ed8",
     });
 
+    // The whole registry, first accent first. A palette is reviewed before it
+    // is offered, so adding one means adding it here and to the evidence.
     expect(
       Object.fromEntries(
         getEnabledMemberThemes().map((theme) => [
           theme.id,
-          {
-            label: theme.label,
-            defaultAccentId: theme.defaultAccentId,
-            accentIds: Object.keys(theme.accents),
-          },
+          [theme.label, theme.tone, theme.pattern, ...Object.keys(theme.accents)],
         ]),
       ),
     ).toEqual({
-      paper: {
-        label: "Paper",
-        defaultAccentId: "default",
-        accentIds: ["default"],
-      },
-      newsprint: {
-        label: "Newsprint",
-        defaultAccentId: "press-red",
-        accentIds: ["press-red", "archive-blue"],
-      },
-      blueprint: {
-        label: "Blueprint",
-        defaultAccentId: "technical-blue",
-        accentIds: ["technical-blue", "survey-orange"],
-      },
-      riso: {
-        label: "Riso",
-        defaultAccentId: "soy-red",
-        accentIds: ["soy-red", "indigo"],
-      },
+      paper: ["Paper", "light", "plain", "default", "moss", "plum", "tangerine", "ink"],
+      newsprint: ["Newsprint", "light", "ruled", "press-red", "archive-blue", "bottle-green", "all-black"],
+      blueprint: ["Blueprint", "light", "grid", "technical-blue", "survey-orange", "plotter-magenta"],
+      riso: ["Riso", "light", "dots", "soy-red", "indigo", "teal", "violet"],
+      gallery: ["Gallery", "light", "plain", "signal-red", "cobalt", "evergreen", "violet"],
+      postcard: ["Postcard", "light", "dots", "cherry", "lagoon", "plum"],
+      sunday: ["Sunday comics", "light", "dots", "comic-red", "comic-blue", "comic-green"],
+      ledger: ["Ledger", "light", "grid", "ledger-green", "correction-red"],
+      airmail: ["Airmail", "light", "stripes", "air-red", "air-blue"],
+      kraft: ["Kraft", "light", "plain", "stamp-red", "parcel-blue", "twine-green"],
+      carbon: ["Carbon copy", "dark", "plain", "toner-red", "highlighter", "cyan", "hot-pink"],
+      chalkboard: ["Chalkboard", "dark", "plain", "chalk-yellow", "chalk-pink", "chalk-blue"],
+      cyanotype: ["Cyanotype", "dark", "grid", "print-white", "signal-yellow", "coral"],
+      midnight: ["Midnight", "dark", "crosses", "flamingo", "mint", "ember"],
     });
+    for (const theme of getEnabledMemberThemes()) {
+      expect(theme.defaultAccentId).toBe(Object.keys(theme.accents)[0]);
+      expect(MEMBER_THEME_PATTERNS).toContain(theme.pattern);
+    }
   });
 
   it("resolves only enabled known theme/accent pairs", () => {
@@ -102,19 +99,27 @@ describe("member V2 themes and asset references", () => {
     }
   });
 
-  it("keeps every launch surface light and every required state at WCAG contrast", () => {
+  it("keeps every paper true to its tone and every required state at WCAG contrast", () => {
     for (const theme of getEnabledMemberThemes()) {
       for (const [accentId, accent] of Object.entries(theme.accents)) {
         const { tokens } = accent;
         const pair = `${theme.id}/${accentId}`;
 
-        expect(relativeLuminance(tokens.paper), `${pair} paper`).toBeGreaterThan(
-          0.8,
+        // `tone` decides how the browser draws its own controls and where the
+        // shadows go, so it has to be what the paper really looks like. There
+        // is nothing in between.
+        for (const ground of ["paper", "surface"] as const) {
+          const luminance = relativeLuminance(tokens[ground]);
+          if (theme.tone === "light") {
+            expect(luminance, `${pair} ${ground}`).toBeGreaterThan(0.5);
+          } else {
+            expect(luminance, `${pair} ${ground}`).toBeLessThan(0.1);
+          }
+        }
+        // A card is always a little lighter than the paper it lies on.
+        expect(relativeLuminance(tokens.surface), `${pair} card`).toBeGreaterThan(
+          relativeLuminance(tokens.paper),
         );
-        expect(
-          relativeLuminance(tokens.surface),
-          `${pair} surface`,
-        ).toBeGreaterThan(0.9);
 
         for (const [state, foreground, background] of normalTextChecks(tokens)) {
           expect(
@@ -133,20 +138,68 @@ describe("member V2 themes and asset references", () => {
   });
 
   it("keeps the checked-in contrast evidence synchronized with calculated ratios", async () => {
-    const evidence = await readFile(
-      path.join(
-        process.cwd(),
-        "docs/website/evidence/MEMBER_PAGE_V2_THEME_CONTRAST.md",
-      ),
-      "utf8",
-    );
+    const evidence = await readFile(CONTRAST_EVIDENCE, "utf8");
 
+    let pairs = 0;
     for (const theme of getEnabledMemberThemes()) {
       for (const [accentId, accent] of Object.entries(theme.accents)) {
+        pairs += 1;
         expect(evidence).toContain(
           evidenceRow(`${theme.id}/${accentId}`, accent.tokens),
         );
       }
+    }
+    // One row each, so a palette that is gone does not live on in the table.
+    expect(evidence.match(/^\| [a-z]+\/[a-z-]+ \|/gmu)).toHaveLength(pairs);
+  });
+
+  it("leaves text at 4.5:1 on top of every pattern, on every paper", async () => {
+    const [css, evidence] = await Promise.all([
+      readFile(
+        path.join(
+          process.cwd(),
+          "src/components/member-page-v2/MemberPageV2View.module.css",
+        ),
+        "utf8",
+      ),
+      readFile(CONTRAST_EVIDENCE, "utf8"),
+    ]);
+
+    for (const pattern of MEMBER_THEME_PATTERNS) {
+      const marks = patternMarks(css, pattern);
+      if (pattern === "plain") {
+        expect(marks).toEqual([]);
+        continue;
+      }
+      expect(marks.length, pattern).toBeGreaterThan(0);
+      if (pattern === "dots") {
+        // Specks, not ground: under two pixels across and a good fifteen apart.
+        expect(css).toMatch(/0 0\.9px,\s*transparent 1\.4px/u);
+        expect(css).toMatch(/0 0\.8px,\s*transparent 1\.3px/u);
+        expect(css).toContain("background-size: 0.95rem 0.95rem");
+        continue;
+      }
+
+      let worst = { ratio: Infinity, pair: "", text: "" };
+      for (const theme of getEnabledMemberThemes()) {
+        for (const [accentId, { tokens }] of Object.entries(theme.accents)) {
+          for (const mark of marks) {
+            const ground = mixHex(tokens[mark.token], tokens.paper, mark.share);
+            for (const text of ["ink", "muted", "interactiveBlue"] as const) {
+              const ratio = contrastRatio(tokens[text], ground);
+              if (ratio < worst.ratio) {
+                worst = { ratio, pair: `${theme.id}/${accentId}`, text };
+              }
+            }
+          }
+        }
+      }
+      expect(worst.ratio, `${pattern} ${JSON.stringify(worst)}`).toBeGreaterThanOrEqual(4.5);
+      expect(evidence).toContain(
+        `| ${pattern} | ${marks
+          .map((mark) => `${mark.token} ${Math.round(mark.share * 100)}%`)
+          .join(", ")} | ${worst.ratio.toFixed(2)} | ${worst.text} on ${worst.pair} |`,
+      );
     }
   });
 
@@ -221,6 +274,57 @@ describe("member V2 themes and asset references", () => {
 });
 
 type Tokens = MemberThemeSemanticTokens;
+
+const CONTRAST_EVIDENCE = path.join(
+  process.cwd(),
+  "docs/website/evidence/MEMBER_PAGE_V2_THEME_CONTRAST.md",
+);
+
+const TOKEN_BY_VARIABLE = {
+  border: "border",
+  "decorative-red": "decorativeRed",
+  "interactive-blue": "interactiveBlue",
+} as const satisfies Record<string, keyof Tokens>;
+
+interface PatternMark {
+  token: (typeof TOKEN_BY_VARIABLE)[keyof typeof TOKEN_BY_VARIABLE];
+  share: number;
+}
+
+/** What a pattern is printed in and how strongly, read from the style sheet. */
+function patternMarks(css: string, pattern: string): PatternMark[] {
+  const rule =
+    css.match(
+      new RegExp(`\\.themeSurface\\[data-pattern="${pattern}"\\]::before \\{([^}]*)\\}`, "u"),
+    )?.[1] ?? "";
+  // `--mark-*` strengths are shared by the patterns made of lines.
+  const resolved = rule.replace(/var\((--(?:mark-[a-z]+|check))\)/gu, (_, name) => {
+    const value = css.match(new RegExp(`${name}: (color-mix\\([^;]+\\));`, "u"))?.[1];
+    if (!value) throw new Error(`${name} is not defined`);
+    return value;
+  });
+  const marks = new Map<string, PatternMark>();
+  for (const [, variable, percent] of resolved.matchAll(
+    /color-mix\(in srgb, var\(--color-([a-z-]+)\) (\d+)%, transparent\)/gu,
+  )) {
+    const token = TOKEN_BY_VARIABLE[variable as keyof typeof TOKEN_BY_VARIABLE];
+    if (!token) throw new Error(`${pattern} is printed in ${variable}`);
+    marks.set(`${token}-${percent}`, { token, share: Number(percent) / 100 });
+  }
+  return [...marks.values()];
+}
+
+function mixHex(first: string, second: string, share: number): string {
+  const channel = (hex: string, offset: number) =>
+    Number.parseInt(hex.slice(offset, offset + 2), 16);
+  return `#${[1, 3, 5]
+    .map((offset) =>
+      Math.round(channel(first, offset) * share + channel(second, offset) * (1 - share))
+        .toString(16)
+        .padStart(2, "0"),
+    )
+    .join("")}`;
+}
 type ContrastCheck = readonly [state: string, foreground: string, background: string];
 
 function normalTextChecks(tokens: Tokens): ContrastCheck[] {

@@ -3,8 +3,50 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
+import { ArrowRightIcon } from "@/components/icons";
+import { MemberCard } from "@/components/member-card";
+import { Squiggle } from "@/components/squiggle";
 import type { MemberDirectoryItem } from "@/lib/members/model";
-import { memberPath } from "@/lib/site";
+
+/** Five members and the way to the rest fill a grid of two or three columns. */
+const PREVIEW_SIZE = 5;
+
+/**
+ * The closing tile takes whatever the last row has left, so no number of
+ * members leaves a hole in the grid. Keyed by how many cards are already on
+ * that row, at two and at three columns.
+ */
+const TILE_SPAN_TWO = ["sm:col-span-2", ""] as const;
+const TILE_SPAN_THREE = [
+  "lg:col-span-3",
+  "lg:col-span-2",
+  "lg:col-span-1",
+] as const;
+
+const PALETTE_KEYS = [
+  "paper",
+  "ink",
+  "border",
+  "muted",
+  "surface",
+  "decorativeRed",
+  "interactiveBlue",
+] as const;
+
+const HEX_COLOR = /^#[0-9a-f]{6}$/i;
+
+/** Null keeps the card in HAM's colours; only plain hex ever becomes a style. */
+function parsePalette(data: unknown): MemberDirectoryItem["palette"] {
+  if (typeof data !== "object" || data === null) return null;
+  const values = data as Record<string, unknown>;
+  const parsed: Partial<NonNullable<MemberDirectoryItem["palette"]>> = {};
+  for (const key of PALETTE_KEYS) {
+    const value = values[key];
+    if (typeof value !== "string" || !HEX_COLOR.test(value)) return null;
+    Object.assign(parsed, { [key]: value });
+  }
+  return parsed as NonNullable<MemberDirectoryItem["palette"]>;
+}
 
 function parseDirectory(data: unknown): MemberDirectoryItem[] | null {
   if (typeof data !== "object" || data === null) return null;
@@ -25,6 +67,9 @@ function parseDirectory(data: unknown): MemberDirectoryItem[] | null {
       slug: row.slug,
       displayName: row.displayName,
       blurb: row.blurb as string | null,
+      palette: parsePalette(row.palette),
+      portraitAssetId:
+        typeof row.portraitAssetId === "string" ? row.portraitAssetId : null,
     });
   }
   return parsed;
@@ -54,31 +99,39 @@ export function MemberDirectory() {
   }, []);
 
   if (members.length === 0) return null;
+  const preview = members.slice(0, PREVIEW_SIZE);
 
   return (
-    <section id="who" aria-labelledby="who-heading" className="mt-20 sm:mt-28">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <h2 id="who-heading" className="font-display relative inline-block text-3xl sm:text-4xl">
-          Who
-          <svg aria-hidden="true" viewBox="0 0 120 8" preserveAspectRatio="none" className="absolute -bottom-2 left-0 h-2 w-full text-decorative-red">
-            <path d="M2 5 C 26 1, 42 8, 64 4 S 100 2, 118 6" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
-          </svg>
-        </h2>
-        <Link href="/members" className="inline-flex min-h-11 items-center font-bold text-interactive-blue underline underline-offset-4">
-          Meet everyone <span aria-hidden="true" className="ml-2">&#8594;</span>
-        </Link>
-      </div>
+    <section
+      id="who"
+      aria-labelledby="who-heading"
+      className="mt-28 scroll-mt-10 sm:mt-40"
+    >
+      <h2
+        id="who-heading"
+        className="font-display relative w-fit text-title"
+      >
+        Who
+        <Squiggle />
+      </h2>
 
-      <ul className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-        {members.slice(0, 3).map((member) => (
-          <li key={member.slug} className="flex">
-            <Link href={memberPath(member.slug)} className="flex min-h-48 w-full flex-col border-2 border-ink bg-surface p-5 shadow-[6px_6px_0_0_var(--color-ink)] transition-[transform,background-color] hover:-translate-y-0.5 hover:bg-paper active:translate-x-0.5 active:translate-y-0.5">
-              <span className="font-display text-2xl leading-tight">{member.displayName}</span>
-              {member.blurb ? <span className="mt-3 line-clamp-3 text-sm leading-relaxed text-muted">{member.blurb}</span> : null}
-              <span className="mt-auto pt-5 text-xs font-bold tracking-[0.14em] text-interactive-blue uppercase">Their page <span aria-hidden="true">&#8594;</span></span>
-            </Link>
+      <ul className="mt-12 grid gap-5 sm:mt-16 sm:grid-cols-2 sm:gap-7 lg:grid-cols-3">
+        {preview.map((member) => (
+          <li key={member.slug}>
+            <MemberCard member={member} layout="row" />
           </li>
         ))}
+        <li
+          className={`${TILE_SPAN_TWO[preview.length % 2]} ${TILE_SPAN_THREE[preview.length % 3]}`}
+        >
+          <Link
+            href="/members"
+            className="member-card group flex h-full min-h-32 items-end justify-between gap-4 border-2 border-ink bg-ink p-5 text-paper"
+          >
+            <span className="font-display text-heading">Meet everyone</span>
+            <ArrowRightIcon className="mb-1 size-9 transition-transform duration-300 ease-paper group-hover:translate-x-1.5" />
+          </Link>
+        </li>
       </ul>
     </section>
   );
