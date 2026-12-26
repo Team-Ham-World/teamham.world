@@ -1,4 +1,5 @@
 import {
+  E2E_SUMMARY,
   anonymousContext,
   openEditor,
   ownerContext,
@@ -74,6 +75,61 @@ test.describe("member page V2 editor: edit through publish and public render", (
       expect(revokedResponse?.status()).toBe(404);
       await revoked.close();
     } finally {
+      await owner.close();
+    }
+  });
+
+  test("the profile keeps a long first block company and stops before the next", async ({
+    browser,
+    member,
+  }) => {
+    skipUnlessAppUp();
+
+    const owner = await ownerContext(browser, member.sessionToken);
+    const anonymous = await browser.newContext({
+      viewport: { width: 1280, height: 800 },
+    });
+    try {
+      const editorPage = await owner.newPage();
+      await openEditor(editorPage);
+      await editorPage.locator("#member-page-publish").click();
+      await expect(
+        editorPage.getByText("Published. Your page is live."),
+      ).toBeVisible();
+
+      const page = await anonymous.newPage();
+      await page.goto(publicPath());
+      // The seeded blocks are short, so make the first one long and give the
+      // page enough below to scroll past everything.
+      await page.addStyleTag({
+        content:
+          '[data-header-slot="true"] { min-height: 1600px } body { padding-bottom: 1600px }',
+      });
+      const profile = page.getByText(E2E_SUMMARY);
+      const nextBlock = page.getByRole("link", { name: "E2E link" });
+      await expect(profile).toBeVisible();
+
+      const scrollTo = (top: number) =>
+        page.evaluate((y) => window.scrollTo(0, y), top);
+      const end = await page.evaluate(
+        () => document.documentElement.scrollHeight - window.innerHeight,
+      );
+      for (let top = 0; top <= end; top += 200) {
+        await scrollTo(top);
+        const [above, below] = await Promise.all([
+          profile.boundingBox(),
+          nextBlock.boundingBox(),
+        ]);
+        expect(above!.y + above!.height, `scrolled ${top}px`).toBeLessThan(
+          below!.y,
+        );
+      }
+
+      // Halfway down the long block, the profile is still there.
+      await scrollTo(800);
+      await expect(profile).toBeInViewport();
+    } finally {
+      await anonymous.close();
       await owner.close();
     }
   });

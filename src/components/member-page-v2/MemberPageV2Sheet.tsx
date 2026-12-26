@@ -34,7 +34,9 @@ export function MemberPageV2Sheet({
         data-header={look.header}
         data-profile-showcase={profileShowcase ? "true" : undefined}
       >
-        <div className={styles.profile}>{profile}</div>
+        <div className={styles.profile}>
+          <div className={styles.pinned}>{profile}</div>
+        </div>
         {children}
       </div>
       {look.stickers.end ? (
