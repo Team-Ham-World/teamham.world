@@ -17,7 +17,10 @@ import { memberThemeCustomPropertyText } from "./member-theme-presentation";
  * in its inspector keep HAM's palette while the canvas shows the member's.
  *
  * Keyed by theme and accent, so React installs one copy and reuses it across
- * navigations between pages that share a palette.
+ * navigations between pages that share a palette. React never takes a sheet
+ * away again, so after visiting two members both are installed. Each one
+ * therefore only applies while a page in its own theme is showing; otherwise
+ * going back to the first member would show them in the second one's colours.
  */
 export function MemberPageThemeStyle({
   theme,
@@ -29,7 +32,7 @@ export function MemberPageThemeStyle({
       href={`member-theme-${theme.themeId}-${theme.accentId}`}
       precedence="medium"
     >
-      {`:root{${memberThemeCustomPropertyText(theme)}}`}
+      {`:root:has([data-theme-scope="page"][data-theme-id="${theme.themeId}"][data-accent-id="${theme.accentId}"]){${memberThemeCustomPropertyText(theme)}}`}
     </style>
   );
 }

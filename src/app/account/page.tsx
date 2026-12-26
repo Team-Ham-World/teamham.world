@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 import Link from "next/link";
 
+import { ArrowRightIcon } from "@/components/icons";
 import { SiteFooter } from "@/components/site-footer";
 import { getMemberPortalSummary } from "@/lib/members/dal";
 import { memberPath } from "@/lib/site";
@@ -18,13 +19,15 @@ export default async function AccountPage() {
 
   return (
     <>
-      <main className="mx-auto w-full max-w-5xl flex-1 px-5 pt-12 pb-16 sm:px-8 sm:pt-16">
-        <header className="max-w-2xl">
-          {/* The wordmark and the route home live in the site header now. */}
-          <h1 className="font-display text-3xl leading-tight sm:text-4xl md:text-5xl">
+      <main
+        id="main"
+        className="page-shell grid flex-1 content-start items-start gap-x-16 gap-y-12 pt-12 sm:pt-20 lg:grid-cols-12"
+      >
+        <header className="lg:sticky lg:top-12 lg:col-span-5">
+          <h1 className="font-display max-w-[8ch] text-hero">
             {isAuthenticated ? "Member Portal" : "Member Access"}
           </h1>
-          <p className="mt-4 text-base leading-relaxed text-muted sm:text-lg">
+          <p className="mt-6 max-w-[40ch] text-lead text-muted">
             {isAuthenticated
               ? "Your membership is active. You have access to HAM member features."
               : "HAM is a private group of friends. Community members can sign in with Discord to verify access."}
@@ -33,14 +36,14 @@ export default async function AccountPage() {
 
         <section
           aria-labelledby="account-status-heading"
-          className="mt-10 max-w-2xl"
+          className="lg:col-span-7"
         >
           {isAuthenticated ? (
-            <div className="card-tilt border-2 border-ink bg-surface p-6 shadow-[6px_6px_0_0_var(--color-ink)] sm:p-8 md:p-10">
+            <div className="border-2 border-ink bg-surface p-5 shadow-[8px_8px_0_0_var(--color-ink)] sm:p-9">
               <div className="flex flex-wrap items-center justify-between gap-4 border-b-2 border-ink pb-5">
                 <h2
                   id="account-status-heading"
-                  className="font-display text-2xl sm:text-3xl"
+                  className="font-display text-heading"
                 >
                   Access Active
                 </h2>
@@ -66,19 +69,19 @@ export default async function AccountPage() {
                   {portal.page ? (
                     <Link
                       href={memberPath(portal.page.slug)}
-                      className="flex min-h-11 items-center justify-between border-2 border-ink bg-paper px-4 py-3 font-bold text-ink shadow-[3px_3px_0_0_var(--color-ink)] transition-transform hover:-translate-y-0.5"
+                      className="btn btn-lg justify-between"
                     >
                       {portal.page.isPublished ? "Open your page" : "Edit your draft"}
-                      <span aria-hidden="true">&#8594;</span>
+                      <ArrowRightIcon />
                     </Link>
                   ) : null}
                   {portal.siteRole === "admin" ? (
                     <Link
                       href="/admin/members"
-                      className="flex min-h-11 items-center justify-between border-2 border-ink bg-paper px-4 py-3 font-bold text-ink shadow-[3px_3px_0_0_var(--color-ink)] transition-transform hover:-translate-y-0.5"
+                      className="btn btn-lg justify-between"
                     >
                       Manage member pages
-                      <span aria-hidden="true">&#8594;</span>
+                      <ArrowRightIcon />
                     </Link>
                   ) : null}
                 </nav>
@@ -88,7 +91,7 @@ export default async function AccountPage() {
                 <form method="post" action="/api/auth/logout">
                   <button
                     type="submit"
-                    className="inline-flex cursor-pointer items-center justify-center border-2 border-ink bg-paper px-6 py-2.5 text-sm font-bold tracking-wider text-ink uppercase shadow-[3px_3px_0_0_var(--color-ink)] transition-[transform,background-color,color] hover:-translate-y-0.5 hover:bg-ink hover:text-paper active:translate-x-0.5 active:translate-y-0.5"
+                    className="btn"
                   >
                     Log out
                   </button>
@@ -96,18 +99,18 @@ export default async function AccountPage() {
 
                 <Link
                   href="/"
-                  className="text-sm font-bold text-interactive-blue underline underline-offset-4"
+                  className="ink-link inline-flex min-h-11 items-center"
                 >
-                  Return to shelf &#8594;
+                  Return to shelf
                 </Link>
               </div>
             </div>
           ) : (
-            <div className="card-tilt border-2 border-ink bg-surface p-6 shadow-[6px_6px_0_0_var(--color-ink)] sm:p-8 md:p-10">
+            <div className="border-2 border-ink bg-surface p-5 shadow-[8px_8px_0_0_var(--color-ink)] sm:p-9">
               <div className="flex flex-wrap items-center justify-between gap-4 border-b-2 border-ink pb-5">
                 <h2
                   id="account-status-heading"
-                  className="font-display text-2xl sm:text-3xl"
+                  className="font-display text-heading"
                 >
                   Sign In
                 </h2>
@@ -118,18 +121,18 @@ export default async function AccountPage() {
 
               <section
                 aria-labelledby="privacy-disclosure-heading"
-                className="mt-6 border-2 border-ink bg-paper p-5 sm:p-6"
+                className="mt-7"
               >
                 <h3
                   id="privacy-disclosure-heading"
-                  className="font-display text-lg sm:text-xl text-ink"
+                  className="text-lg font-bold text-ink"
                 >
                   Before you sign in
                 </h3>
-                <p className="mt-2 text-sm leading-relaxed text-muted">
+                <p className="mt-2 leading-relaxed text-muted">
                   Signing in verifies your membership in the HAM community:
                 </p>
-                <ul className="mt-4 space-y-2.5 text-sm leading-relaxed text-muted list-disc pl-5">
+                <ul className="mt-5 list-disc space-y-3 pl-5 leading-relaxed text-muted marker:text-decorative-red">
                   <li>
                     <strong className="text-ink">Membership check:</strong> TeamHam
                     will check your Discord identity and confirm you hold the
@@ -158,18 +161,18 @@ export default async function AccountPage() {
                     Discord) or contact TeamHam.
                   </li>
                 </ul>
-                <p className="mt-5 border-t border-ink/30 pt-4 text-sm leading-relaxed text-muted">
+                <p className="mt-6 leading-relaxed text-muted">
                   Read the full{" "}
                   <Link
                     href="/privacy"
-                    className="font-bold text-interactive-blue underline underline-offset-4"
+                    className="ink-link"
                   >
                     Privacy Policy
                   </Link>{" "}
                   and{" "}
                   <Link
                     href="/terms"
-                    className="font-bold text-interactive-blue underline underline-offset-4"
+                    className="ink-link"
                   >
                     Terms of Service
                   </Link>
@@ -180,16 +183,16 @@ export default async function AccountPage() {
               <div className="mt-8 flex flex-col items-start gap-4 sm:flex-row sm:items-center sm:justify-between">
                 <a
                   href="/api/auth/discord/login"
-                  className="inline-flex cursor-pointer items-center justify-center border-2 border-ink bg-ink px-6 py-3 text-sm font-bold tracking-wider text-paper uppercase shadow-[4px_4px_0_0_var(--color-muted)] transition-[transform,background-color,color] hover:-translate-y-0.5 hover:bg-surface hover:text-ink active:translate-x-0.5 active:translate-y-0.5"
+                  className="btn btn-solid btn-lg"
                 >
                   Sign in with Discord
                 </a>
 
                 <Link
                   href="/"
-                  className="text-sm font-bold text-interactive-blue underline underline-offset-4"
+                  className="ink-link inline-flex min-h-11 items-center"
                 >
-                  Return to shelf &#8594;
+                  Return to shelf
                 </Link>
               </div>
             </div>

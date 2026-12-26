@@ -1,0 +1,62 @@
+/*
+ * A marker in a quick hand. Four pens run along every stroke, each a moment
+ * behind the last and wider than it, so the ink begins in a point: a long one
+ * while the pen is fast, a blunt one where it slows down.
+ *
+ * Everything is written from the start for anyone who asked for less motion.
+ */
+.stroke {
+  fill: none;
+  stroke: #fff;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.stroke > :nth-child(1) {
+  --behind: 0ms;
+
+  stroke-width: 7;
+}
+
+.stroke > :nth-child(2) {
+  --behind: 5ms;
+
+  stroke-width: 10.5;
+}
+
+.stroke > :nth-child(3) {
+  --behind: 10ms;
+
+  stroke-width: 13.5;
+}
+
+/* Wider than the ink is anywhere: this one leaves the edge as it was drawn. */
+.stroke > :nth-child(4) {
+  --behind: 20ms;
+
+  stroke-width: 38;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .stroke > * {
+    animation: write var(--takes) cubic-bezier(0.4, 0.06, 0.5, 0.97)
+      calc(var(--at) + var(--behind)) both;
+    stroke-dasharray: 1 2;
+  }
+
+  /* Slower through the corners, but never at a stand. */
+  .flowing > * {
+    animation-timing-function: cubic-bezier(0.3, 0.16, 0.62, 0.88);
+  }
+}
+
+@keyframes write {
+  from {
+    /* A little more than all of it, or the round tip would show beforehand. */
+    stroke-dashoffset: 1.001;
+  }
+
+  to {
+    stroke-dashoffset: 0;
+  }
+}

@@ -1,15 +1,13 @@
 import type {
   MemberPageDocumentV2,
 } from "@/lib/members/v2/document";
+import { resolveMemberLook } from "@/lib/members/v2/look";
 import type { ResolvedMemberThemeAccent } from "@/lib/members/v2/themes";
 
 import { MemberPageV2Frame } from "./frame/MemberPageV2Frame";
 import { MemberPageV2Body } from "./blocks/MemberPageV2Body";
-import {
-  MEMBER_PAGE_PUBLIC_IMAGE_SIZES,
-  renderMemberPageV2LeafBlock,
-} from "./blocks/MemberPageV2LeafBlock";
 import { MemberPageThemeStyle } from "./MemberPageThemeStyle";
+import { MemberPageV2Sheet } from "./MemberPageV2Sheet";
 import { memberThemeStyle } from "./member-theme-presentation";
 import { composeMemberPageV2Layout } from "./page-composition";
 import styles from "./MemberPageV2View.module.css";
@@ -38,8 +36,8 @@ export function MemberPageV2View({
   theme,
   assetMetadata,
 }: MemberPageV2ViewProps) {
-  const { layout, headerSlotBlock, bodyEntries } =
-    composeMemberPageV2Layout(document);
+  const { layout, headerSlotBlock } = composeMemberPageV2Layout(document);
+  const look = resolveMemberLook(document.frame.look, theme.pattern);
 
   return (
     <div
@@ -48,39 +46,30 @@ export function MemberPageV2View({
       data-theme-scope="page"
       data-theme-id={theme.themeId}
       data-accent-id={theme.accentId}
+      data-pattern={look.pattern}
       data-member-layout={layout}
       style={memberThemeStyle(theme)}
     >
       <MemberPageThemeStyle theme={theme} />
-      {headerSlotBlock ? (
-        <div
-          className="lg:grid lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:items-center lg:gap-14"
-          data-profile-showcase="true"
-        >
+      <MemberPageV2Sheet
+        look={look}
+        profileShowcase={headerSlotBlock !== null}
+        profile={
           <MemberPageV2Frame
             frame={document.frame}
+            look={look}
             assetMetadata={assetMetadata}
           />
-          <div className="mt-16 lg:mt-0" data-header-slot="true">
-            {renderMemberPageV2LeafBlock(headerSlotBlock, {
-              assetMetadata,
-              imageSizes: MEMBER_PAGE_PUBLIC_IMAGE_SIZES,
-              featuredProjectLayout:
-                headerSlotBlock.type === "featuredProject"
-                  ? "showcase"
-                  : undefined,
-            })}
-          </div>
-        </div>
-      ) : (
-        <MemberPageV2Frame
-          frame={document.frame}
-          assetMetadata={assetMetadata}
-        />
-      )}
-      {bodyEntries.length > 0 ? (
-        <MemberPageV2Body entries={bodyEntries} assetMetadata={assetMetadata} />
-      ) : null}
+        }
+      >
+        {document.blocks.length > 0 ? (
+          <MemberPageV2Body
+            entries={document.blocks}
+            assetMetadata={assetMetadata}
+            headerSlot={headerSlotBlock !== null}
+          />
+        ) : null}
+      </MemberPageV2Sheet>
     </div>
   );
 }

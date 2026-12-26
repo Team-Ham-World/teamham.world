@@ -10,6 +10,19 @@
  */
 
 /*
+ * A strip is 3rem tall and stands in the gap above its region, so while the
+ * page is being edited no gap gets smaller than that and a little air.
+ */
+.interactive {
+  --section-gap-min: 4.25rem;
+}
+
+/* A row has its own strip, and the strips of its blocks go on the next line. */
+.region[data-canvas-region="row"] {
+  padding-top: 3.5rem;
+}
+
+/*
  * `isolation` keeps a region's chrome inside that region's own stacking
  * context. Without it every overlay competed at document level, so the strip
  * belonging to a block the pointer merely passed over painted on top of the
@@ -82,11 +95,25 @@
   );
 }
 
+/*
+ * Without an inspector standing next to the page the mark has nothing to point
+ * at, so there it only follows the region that was last touched.
+ */
+@media not (min-width: 80rem) {
+  .region[data-selected="true"]:not([data-invalid="true"], :focus-within),
+  .region[data-selected="true"]:not(
+      [data-invalid="true"],
+      :focus-within
+    )::before {
+    background-color: transparent;
+  }
+}
+
 /* The block in hand travels above every other region and its chrome. */
 .region[data-dragging="true"] {
   z-index: 10;
   background-color: var(--color-surface);
-  box-shadow: 8px 8px 0 0 var(--color-ink);
+  box-shadow: 8px 8px 0 0 var(--print-shadow);
 }
 
 /*
@@ -123,11 +150,26 @@
   pointer-events: auto;
 }
 
+/* Below the strip of the row it is in, also once both stick to the top. */
+.region[data-canvas-region="row"] .region > .overlay > .toolbar {
+  top: 4.25rem;
+}
+
 /*
- * Below the three-column breakpoint the strip is always drawn: a touch screen
- * has no hover, and there is no second place to reach these controls from.
+ * With a mouse and room to spare, the page stays clean until it is pointed at.
+ * Everywhere else the strips are always drawn: a finger cannot hover, and
+ * there is no second place to reach these controls from. Only the one in use
+ * stands out, so a long page does not read as a stack of buttons.
  */
-@media (min-width: 80rem) {
+.region:not([data-selected="true"], :hover, :focus-within)
+  > .overlay
+  > .toolbar
+  > * {
+  border-color: color-mix(in srgb, var(--color-ink) 35%, transparent);
+  box-shadow: none;
+}
+
+@media (min-width: 80rem) and (hover: hover) {
   .toolbar {
     opacity: 0;
     pointer-events: none;

@@ -8,15 +8,16 @@ import {
 import type { OwnedMemberPageDraftV2 } from "@/lib/members/v2/dal";
 import type { ResolvedMemberThemeAccent } from "@/lib/members/v2/themes";
 
-import { MemberPageEditor } from "./editor-shell";
 import type { EditorAsset } from "./asset-api";
+import { MemberPageEditorLazy } from "./editor-shell-lazy";
 
 /**
  * Server boundary between the owner route and the client editor.
  *
  * The route reaches this module through a dynamic import taken only on the
- * owner-and-editing branch, so a visitor's render never pulls the editor, its
- * state machine, or the server actions into the graph.
+ * owner-and-editing branch, so a visitor's render never runs any of it.
+ * `MemberPageEditorLazy` does the same for the browser: the editor's script and
+ * styles are separate files that a visitor never downloads.
  */
 export default function MemberPageEditorMount({
   draft,
@@ -30,7 +31,7 @@ export default function MemberPageEditorMount({
   initialAssets: readonly EditorAsset[];
 }) {
   return (
-    <MemberPageEditor
+    <MemberPageEditorLazy
       slug={draft.slug}
       initialDocument={draft.draft}
       initialDraftRev={draft.draftRev}

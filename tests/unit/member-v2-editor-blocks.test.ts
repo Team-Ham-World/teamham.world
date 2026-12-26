@@ -713,7 +713,9 @@ describe("rows", () => {
     });
 
     it("refuses to duplicate past the leaf ceiling", () => {
-      const rows = Array.from({ length: 6 }, (_, i) => rowOf(`l${i}`, `r${i}`));
+      const rows = Array.from({ length: MAX_BLOCKS / 2 }, (_, i) =>
+        rowOf(`l${i}`, `r${i}`),
+      );
       const doc = docWithEntries(rows);
       expect(analyzeMemberPageEntries(doc.blocks).leafCount).toBe(MAX_BLOCKS);
       expect(duplicateBlock(doc, "l0", counter()).status).toBe("rejected");
@@ -729,16 +731,18 @@ describe("rows", () => {
   });
 
   describe("limits over flattened leaves", () => {
-    it("counts six rows as twelve leaves and refuses a thirteenth", () => {
+    it("counts both blocks of every row and refuses one past the limit", () => {
       const full = docWithEntries(
-        Array.from({ length: 6 }, (_, i) => rowOf(`l${i}`, `r${i}`)),
+        Array.from({ length: MAX_BLOCKS / 2 }, (_, i) => rowOf(`l${i}`, `r${i}`)),
       );
       expect(canAddBlock(full)).toBe(false);
       expect(addBlock(full, calloutBlock("overflow")).status).toBe("rejected");
       expect(parseMemberPageDocumentV2(full).success).toBe(true);
 
       const almost = docWithEntries(
-        Array.from({ length: 5 }, (_, i) => rowOf(`l${i}`, `r${i}`)),
+        Array.from({ length: MAX_BLOCKS / 2 - 1 }, (_, i) =>
+          rowOf(`l${i}`, `r${i}`),
+        ),
       );
       expect(canAddBlock(almost)).toBe(true);
     });

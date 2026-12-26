@@ -28,25 +28,24 @@ export default async function AdminMembersPage() {
 
   return (
     <>
-      <main className="mx-auto w-full max-w-5xl flex-1 px-5 pt-12 pb-20 sm:px-8 sm:pt-16">
-        <p className="inline-flex -rotate-1 border-2 border-ink bg-surface px-3 py-1 text-xs font-bold tracking-[0.18em] uppercase shadow-[3px_3px_0_0_var(--color-ink)]">Admin desk</p>
-        <h1 className="font-display mt-7 text-4xl sm:text-5xl">Member pages</h1>
-        <p className="mt-4 max-w-2xl text-lg leading-relaxed text-muted">Create each page, assign its owner, and control publication. Members edit the page content themselves.</p>
+      <main id="main" className="page-shell flex-1 pt-12 sm:pt-16">
+        <h1 className="font-display text-title">Member pages</h1>
+        <p className="mt-5 max-w-[60ch] text-lead text-muted">Create each page, assign its owner, and control publication. Members edit the page content themselves.</p>
 
         <section aria-labelledby="create-page-heading" className="mt-12 border-2 border-ink bg-surface p-5 shadow-[6px_6px_0_0_var(--color-ink)] sm:p-7">
-          <h2 id="create-page-heading" className="font-display text-2xl sm:text-3xl">Create a page</h2>
+          <h2 id="create-page-heading" className="font-display text-heading">Create a page</h2>
           <AdminMemberCreateForm accounts={data.accounts} />
         </section>
 
         <section aria-labelledby="existing-pages-heading" className="mt-16">
           <div className="flex flex-wrap items-end justify-between gap-3">
-            <h2 id="existing-pages-heading" className="font-display text-3xl">Existing pages</h2>
+            <h2 id="existing-pages-heading" className="font-display text-heading">Existing pages</h2>
             <p className="font-bold text-muted">{data.pages.length} total</p>
           </div>
           {data.pages.length === 0 ? (
             <p className="mt-7 border-2 border-dashed border-muted p-6 text-muted">No member pages have been created.</p>
           ) : (
-            <ul className="mt-7 grid gap-6 lg:grid-cols-2">
+            <ul className="mt-7 grid gap-6 lg:grid-cols-2 2xl:grid-cols-3">
               {data.pages.map((page) => {
                 // Determine status badge
                 let statusBadge: React.ReactNode;

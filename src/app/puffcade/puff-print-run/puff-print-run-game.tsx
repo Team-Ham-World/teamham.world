@@ -22,7 +22,8 @@ import {
   type PuffRenderCadence,
   type PuffRenderPhase,
 } from "@/lib/puff/performance";
-import { renderPuff } from "@/lib/puff/render";
+import type { PuffView } from "@/lib/puff/draw";
+import { SPRITE_MIDDLE, puffSprite } from "@/lib/puff/sprite";
 
 import styles from "./puff-print-run-game.module.css";
 
@@ -234,36 +235,39 @@ function boardLayout(width: number, height: number): BoardLayout {
   };
 }
 
-function makePuffHeadSprite(palette: Palette): HTMLCanvasElement {
-  const cols = 21;
-  const rows = 21;
-  const cellWidth = 2.6;
-  const cellHeight = 3.2;
-  const frame = renderPuff(
-    cols,
-    rows,
-    cellWidth / cellHeight,
-    { time: 1.2, bob: 0, squash: 0, blink: 1, gazeX: 0.05, gazeY: 0 },
-    { yaw: 0.42, pitch: 0 },
-  );
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.ceil(cols * cellWidth);
-  canvas.height = Math.ceil(rows * cellHeight);
-  const context = canvas.getContext("2d");
-  if (!context) return canvas;
+/** She looks where she is going, so there is one picture per direction. */
+const HEAD_VIEWS: Record<PuffSnakeDirection, PuffView> = {
+  right: { yaw: 0.46, pitch: 0 },
+  left: { yaw: -0.46, pitch: 0 },
+  up: { yaw: 0.1, pitch: -0.26 },
+  down: { yaw: 0.1, pitch: 0.24 },
+};
 
-  context.font =
-    "4.4px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
-  context.textBaseline = "top";
-  context.fillStyle = palette.ink;
-  for (const [row, line] of frame.ink.split("\n").entries()) {
-    context.fillText(line, 0, row * cellHeight);
-  }
-  context.fillStyle = palette.red;
-  for (const [row, line] of frame.accent.split("\n").entries()) {
-    context.fillText(line, 0, row * cellHeight);
-  }
-  return canvas;
+/** Bigger than the cell she stands in: her hair and the loop reach past it. */
+const HEAD_CELLS = 1.75;
+
+/** The most she is drawn across, on the biggest board. */
+const HEAD_SPRITE_SIZE = 60;
+
+function makePuffHeadSprites(): Record<PuffSnakeDirection, HTMLCanvasElement> {
+  const facing = (direction: PuffSnakeDirection) =>
+    puffSprite(
+      HEAD_SPRITE_SIZE,
+      {
+        bob: 0,
+        squash: 0,
+        blink: 1,
+        gazeX: direction === "left" ? -0.05 : direction === "right" ? 0.05 : 0,
+        gazeY: direction === "up" ? 0.04 : direction === "down" ? -0.03 : 0,
+      },
+      HEAD_VIEWS[direction],
+    );
+  return {
+    up: facing("up"),
+    down: facing("down"),
+    left: facing("left"),
+    right: facing("right"),
+  };
 }
 
 export function PuffPrintRunGame({ exitHref }: Readonly<{ exitHref: string }>) {
@@ -669,7 +673,7 @@ export function PuffPrintRunGame({ exitHref }: Readonly<{ exitHref: string }>) {
     if (!context) return;
 
     const palette = readPalette();
-    const headSprite = makePuffHeadSprite(palette);
+    const headSprites = makePuffHeadSprites();
     const reducedMotion = window
       .matchMedia("(prefers-reduced-motion: reduce)")
       .matches;
@@ -860,7 +864,7 @@ export function PuffPrintRunGame({ exitHref }: Readonly<{ exitHref: string }>) {
       const head = game.snake[0];
       const neck = game.snake[1];
       // Face away from the neck when we can — after a jam the engine's
-      // direction field may lag the sprite's actual heading.
+      // direction field may lag her actual heading.
       const facing: PuffSnakeDirection = neck
         ? head.x > neck.x
           ? "right"
@@ -873,17 +877,19 @@ export function PuffPrintRunGame({ exitHref }: Readonly<{ exitHref: string }>) {
       const { dx, dy } = DIRECTION_VECTORS[facing];
       const angle =
         dx === 1 ? 0 : dx === -1 ? Math.PI : dy === 1 ? Math.PI / 2 : -Math.PI / 2;
-      const size = cell + 5;
+      const size = cell * HEAD_CELLS;
       const idleBob =
         game.status === "ready" && !reducedMotion
           ? Math.sin(performance.now() / 300) * 1.5
           : 0;
 
-      context.save();
-      context.translate(bx + (head.x + 0.5) * cell, by + (head.y + 0.5) * cell + idleBob);
-      context.rotate(angle);
-      context.drawImage(headSprite, -size / 2, -size / 2, size, size);
-      context.restore();
+      context.drawImage(
+        headSprites[facing],
+        bx + (head.x + 0.5) * cell - size / 2,
+        by + (head.y + 0.5) * cell + idleBob - size * SPRITE_MIDDLE,
+        size,
+        size,
+      );
 
       if (game.status === "ready") {
         const headX = bx + (head.x + 0.5) * cell;
@@ -1116,6 +1122,7 @@ export function PuffPrintRunGame({ exitHref }: Readonly<{ exitHref: string }>) {
 
   return (
     <main
+      id="main"
       className={styles.game}
       data-arcade-shell="fullscreen"
       aria-labelledby="puff-print-run-title"

@@ -1,0 +1,45 @@
+/*
+ * Where the Design panel stands.
+ *
+ * It has to share the window with the page it changes, so the two split
+ * whichever side is longer: next to each other on a wide window and on a phone
+ * held sideways, one above the other on an upright phone or tablet.
+ */
+.workbench {
+  display: flex;
+  flex: 1 1 0%;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.design {
+  display: flex;
+  order: 1;
+  flex: none;
+  flex-direction: column;
+  height: 46dvh;
+  min-height: 0;
+  border-top: 2px solid var(--color-ink);
+  background: var(--color-surface);
+}
+
+@media (min-width: 80rem) {
+  .workbench {
+    flex-direction: row;
+  }
+}
+
+@media (min-width: 80rem), (min-width: 40rem) and (orientation: landscape) {
+  .workbench[data-mode="design"] {
+    flex-direction: row;
+  }
+
+  .design {
+    order: 0;
+    width: clamp(18rem, 24vw, 23rem);
+    height: auto;
+    border-top: 0;
+    border-right: 2px solid var(--color-ink);
+  }
+}

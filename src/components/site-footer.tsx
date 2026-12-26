@@ -1,31 +1,82 @@
 import Link from "next/link";
 
+import { HamWordmark } from "@/components/ham-wordmark";
+
+const FOOTER_LINK =
+  "inline-flex min-h-11 items-center font-bold text-paper decoration-2 underline-offset-[0.35em] hover:underline";
+
 /**
- * The footer rule and credit line.
+ * The back cover.
  *
- * The 2px rule above it mirrors the rule under the site header, which is what
- * makes the two ends of the page read as the same sheet of paper. Member pages
- * carry the identical line: a member subdomain is still teamham.world.
+ * The page is one sheet of paper cut off by hand, and the ink under the cut is
+ * whatever it lies on. Member pages carry the identical footer in their own two
+ * colours: a member page is still teamham.world.
+ *
+ * Focus rings are blue everywhere else, which vanishes on ink, so inside the
+ * footer the interactive colour is paper.
  */
-export function SiteFooter() {
+export function SiteFooter({
+  children,
+}: Readonly<{
+  /** Something sitting on the cut edge. Decoration only. */
+  children?: React.ReactNode;
+}>) {
   return (
-    <footer className="mx-auto w-full max-w-5xl px-5 pb-12 sm:px-8">
-      <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-4 border-t-2 border-ink pt-6 text-sm tracking-wide text-muted">
-        <p>teamham.world &#183; made by HAM</p>
-        <nav aria-label="Legal" className="flex items-center gap-4 font-bold">
-          <Link
-            href="/privacy"
-            className="text-interactive-blue underline decoration-2 underline-offset-4"
-          >
-            Privacy
-          </Link>
-          <Link
-            href="/terms"
-            className="text-interactive-blue underline decoration-2 underline-offset-4"
-          >
-            Terms
-          </Link>
-        </nav>
+    <footer className="relative mt-24 [--color-interactive-blue:var(--color-paper)] sm:mt-32">
+      {children}
+
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 1200 24"
+        preserveAspectRatio="none"
+        className="relative -mb-px block h-4 w-full text-ink sm:h-6"
+      >
+        <path
+          fill="currentColor"
+          d="M0 13L92 8L214 16L336 6L471 12L634 4L762 13L905 7L1043 16L1200 9V24H0Z"
+        />
+      </svg>
+
+      <div className="relative bg-ink text-paper">
+        <div className="page-shell flex flex-col gap-x-16 gap-y-10 pt-10 pb-[max(2.5rem,env(safe-area-inset-bottom))] sm:pt-14 md:flex-row md:items-end md:justify-between">
+          <div>
+            <HamWordmark className="h-24 w-auto sm:h-32" />
+            <p className="mt-6 text-paper/80">
+              teamham.world &#183; made by HAM
+            </p>
+          </div>
+
+          <div className="flex flex-wrap gap-x-10 md:justify-end">
+            <nav aria-label="Site">
+              <ul className="flex flex-wrap gap-x-7">
+                <li>
+                  <Link href="/#things" className={FOOTER_LINK}>
+                    Things
+                  </Link>
+                </li>
+                <li>
+                  <Link href="/members" className={FOOTER_LINK}>
+                    Members
+                  </Link>
+                </li>
+              </ul>
+            </nav>
+            <nav aria-label="Legal">
+              <ul className="flex flex-wrap gap-x-7">
+                <li>
+                  <Link href="/privacy" className={FOOTER_LINK}>
+                    Privacy
+                  </Link>
+                </li>
+                <li>
+                  <Link href="/terms" className={FOOTER_LINK}>
+                    Terms
+                  </Link>
+                </li>
+              </ul>
+            </nav>
+          </div>
+        </div>
       </div>
     </footer>
   );

@@ -7,20 +7,17 @@ import { resolveBaseUrl } from "./support/environment";
 import { skipUnlessAppUp, skipWithoutDatabase } from "./support/skip";
 
 /**
- * The responsive inspector, exercised live at the two capability thresholds.
+ * The editor below 80rem, exercised live.
  *
- * The compact band — 64rem inclusive to 80rem exclusive, with hover and a
- * fine pointer — mounts the editor and replaces the side rail and inspector
- * with bottom sheets. These tests hold that layout to the same standards as
- * the desktop workbench: one copy of every field id, a modal dialog that
- * traps focus, Escape to dismiss, and body scroll locking that releases.
- *
- * Below 64rem nothing mounts, and neither does anything on a coarse-pointer
- * or touch-only device at any width.
+ * There the side rail and the inspector are bottom sheets. These tests hold
+ * them to the same standards as the desktop workbench: one copy of every field
+ * id, a modal dialog that traps focus, Escape to dismiss, and body scroll
+ * locking that releases. A phone gets the whole editor, not a smaller one.
  */
 
-/** Narrow window inside the compact band (72rem). */
+/** A small laptop window, just below the three-column workbench. */
 const COMPACT_VIEWPORT = { width: 1152, height: 800 };
+const PHONE_VIEWPORT = { width: 390, height: 844 };
 
 function bodyOverflow(page: Page): Promise<string> {
   return page.evaluate(() => document.body.style.overflow);
@@ -29,7 +26,7 @@ function bodyOverflow(page: Page): Promise<string> {
 test.describe("member page V2 editor: responsive inspector", () => {
   skipWithoutDatabase();
 
-  test("the compact band edits through bottom sheets with one copy of every field", async ({
+  test("a small window edits through bottom sheets with one copy of every field", async ({
     browser,
     member,
   }) => {
@@ -41,7 +38,7 @@ test.describe("member page V2 editor: responsive inspector", () => {
       await page.setViewportSize(COMPACT_VIEWPORT);
       await openEditor(page);
 
-      // No side columns in the compact band; the tools live in sheets.
+      // No side columns here; the tools live in sheets.
       await expect(page.locator("[data-editor-rail-region]")).toHaveCount(0);
       await expect(page.locator("[data-editor-inspector]")).toHaveCount(0);
       await expect(page.getByRole("button", { name: "Outline" })).toBeVisible();
@@ -119,18 +116,18 @@ test.describe("member page V2 editor: responsive inspector", () => {
     }
   });
 
-  test("touch-only input inside the compact band stays locked out", async ({
+  test("a phone writes, designs and undoes by touch alone", async ({
     browser,
     member,
   }) => {
     skipUnlessAppUp();
 
     // `hasTouch` flips Chromium's (pointer: coarse) and (hover: none) media,
-    // verified separately, so this exercises the capability half of the
-    // gate, not just the width half.
+    // so nothing here can lean on hovering or on a mouse.
     const context = await browser.newContext({
       hasTouch: true,
-      viewport: COMPACT_VIEWPORT,
+      isMobile: true,
+      viewport: PHONE_VIEWPORT,
     });
     await context.addCookies([
       {
@@ -144,15 +141,49 @@ test.describe("member page V2 editor: responsive inspector", () => {
     ]);
     try {
       const page = await context.newPage();
-      await page.goto(member.editorUrl);
+      await openEditor(page);
+      const autosave = page.locator("[data-autosave-state]");
+      const sheet = page.locator("[data-mobile-inspector-sheet]");
+      const surface = page.locator("[data-editor-sheet]");
 
-      await expect(
-        page.locator('[data-editor-unavailable="small-screen"]'),
-      ).toBeVisible();
-      await expect(page.locator("[data-autosave-state]")).toHaveCount(0);
-      await expect(
-        page.locator('[data-editor-workspace="app-shell"]'),
-      ).toHaveCount(0);
+      // Writing: the controls of a block are there without hovering it.
+      await page.locator("#member-page-block-e2e-block-note-select").tap();
+      await expect(sheet).toBeVisible();
+      await sheet
+        .getByRole("textbox", { name: "Note", exact: true })
+        .fill("Written with a thumb.");
+      await expect(autosave).toHaveAttribute("data-autosave-state", "saved");
+      await sheet.getByRole("button", { name: /^Close / }).tap();
+      await expect(sheet).toHaveCount(0);
+      await expect(surface).toContainText("Written with a thumb.");
+
+      // Adding: the new block opens for editing straight away.
+      await page.getByRole("button", { name: "Add", exact: true }).tap();
+      await sheet.getByRole("button", { name: "Add Divider" }).tap();
+      await expect(autosave).toHaveAttribute("data-autosave-state", "saved");
+      await expect(surface.locator('[role="separator"]')).toHaveCount(1);
+      await sheet.getByRole("button", { name: /^Close / }).tap();
+
+      // Designing: the page stays in sight above the choices.
+      await page.locator("#member-page-mode-design").tap();
+      await page
+        .getByRole("group", { name: "Paper", exact: true })
+        .getByRole("radio", { name: "Midnight" })
+        .tap();
+      await expect(surface).toHaveAttribute("data-theme-id", "midnight");
+      await expect(surface.getByRole("heading", { level: 1 })).toBeInViewport();
+      await page
+        .getByRole("button", { name: "Undo the last design change" })
+        .tap();
+      await expect(surface).toHaveAttribute("data-theme-id", "paper");
+
+      expect(
+        await page.evaluate(
+          () =>
+            document.documentElement.scrollWidth -
+            document.documentElement.clientWidth,
+        ),
+      ).toBe(0);
     } finally {
       await context.close();
     }

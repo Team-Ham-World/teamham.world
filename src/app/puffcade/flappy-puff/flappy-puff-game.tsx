@@ -7,6 +7,7 @@ import {
   GAME_EVENT,
   GATE_WIDTH,
   GROUND_HEIGHT,
+  PUFF_RADIUS,
   createPuffGame,
   flapPuff,
   resizePuffGame,
@@ -22,7 +23,7 @@ import {
   getPuffRenderProfile,
   type PuffRenderPhase,
 } from "@/lib/puff/performance";
-import { renderPuff } from "@/lib/puff/render";
+import { SPRITE_MIDDLE, SPRITE_RADII, puffSprite } from "@/lib/puff/sprite";
 
 import styles from "./flappy-puff-game.module.css";
 
@@ -108,43 +109,27 @@ function readPalette(): Palette {
   };
 }
 
-function makePuffSprite(palette: Palette, pose: SpritePose): HTMLCanvasElement {
-  const cols = 23;
-  const rows = 23;
-  const cellWidth = 2.65;
-  const cellHeight = 3.35;
-  const pitch = pose === "up" ? -0.2 : pose === "down" || pose === "dead" ? 0.2 : 0;
-  const frame = renderPuff(
-    cols,
-    rows,
-    cellWidth / cellHeight,
+/** Her body fills the circle the game plays with, and her hair spills over. */
+const SPRITE_SIZE = PUFF_RADIUS * 1.55 * SPRITE_RADII;
+
+function makePuffSprite(pose: SpritePose): HTMLCanvasElement {
+  const dead = pose === "dead";
+  return puffSprite(
+    SPRITE_SIZE,
     {
-      time: pose === "dead" ? 2.8 : 1.2,
       bob: 0,
-      squash: pose === "dead" ? 0.58 : pose === "up" ? -0.18 : 0,
-      blink: pose === "dead" ? 0.08 : 1,
+      squash: dead ? 0.58 : pose === "up" ? -0.18 : 0,
+      blink: dead ? 0 : 1,
+      lids: "squeeze",
       gazeX: 0.045,
       gazeY: pose === "up" ? 0.03 : pose === "down" ? -0.02 : 0,
+      /* Hair and loop stream behind her. */
+      hairX: -0.05,
+      loopX: -0.24,
+      loopY: pose === "up" ? -0.1 : 0,
     },
-    { yaw: 0.42, pitch },
+    { yaw: 0.42, pitch: pose === "up" ? -0.2 : pose === "level" ? 0 : 0.2 },
   );
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.ceil(cols * cellWidth);
-  canvas.height = Math.ceil(rows * cellHeight);
-  const context = canvas.getContext("2d");
-  if (!context) return canvas;
-
-  context.font = "4.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
-  context.textBaseline = "top";
-  context.fillStyle = palette.ink;
-  for (const [row, line] of frame.ink.split("\n").entries()) {
-    context.fillText(line, 0, row * cellHeight);
-  }
-  context.fillStyle = palette.red;
-  for (const [row, line] of frame.accent.split("\n").entries()) {
-    context.fillText(line, 0, row * cellHeight);
-  }
-  return canvas;
 }
 
 function buildPuffSpriteAtlas(): PuffSpriteAtlas {
@@ -152,10 +137,10 @@ function buildPuffSpriteAtlas(): PuffSpriteAtlas {
   return {
     palette,
     sprites: {
-      level: makePuffSprite(palette, "level"),
-      up: makePuffSprite(palette, "up"),
-      down: makePuffSprite(palette, "down"),
-      dead: makePuffSprite(palette, "dead"),
+      level: makePuffSprite("level"),
+      up: makePuffSprite("up"),
+      down: makePuffSprite("down"),
+      dead: makePuffSprite("dead"),
     },
   };
 }
@@ -388,14 +373,20 @@ function drawBird(
   context.save();
   context.translate(state.bird.x, state.bird.y + idleBob);
   context.rotate(state.status === "ready" ? 0 : state.bird.angle * 0.42);
-  context.drawImage(sprite, -sprite.width / 2, -sprite.height / 2);
+  context.drawImage(
+    sprite,
+    -SPRITE_SIZE / 2,
+    -SPRITE_SIZE * SPRITE_MIDDLE,
+    SPRITE_SIZE,
+    SPRITE_SIZE,
+  );
   context.restore();
 
   if (state.status === "dead") {
     context.fillStyle = atlas.palette.red;
     context.font = "800 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
     context.textAlign = "center";
-    context.fillText("* BONK *", state.bird.x, state.bird.y - sprite.height / 2 - 17);
+    context.fillText("* BONK *", state.bird.x, state.bird.y - SPRITE_SIZE / 2 - 17);
     context.textAlign = "start";
   }
 }
@@ -779,6 +770,7 @@ export function FlappyPuffGame({ exitHref }: Readonly<{ exitHref: string }>) {
 
   return (
     <main
+      id="main"
       className={styles.game}
       data-arcade-shell="fullscreen"
       aria-labelledby="puff-game-title"
@@ -819,13 +811,13 @@ export function FlappyPuffGame({ exitHref }: Readonly<{ exitHref: string }>) {
               event.preventDefault();
               flap();
             }}
-            aria-label="An ASCII flying game. Guide Puff through gaps in moving toner stacks."
+            aria-label="A flying game. Guide Puff through gaps in moving toner stacks."
           />
 
           {phase === "ready" && (
             <div className={styles.overlay}>
               <div className={styles.startCard}>
-                <p className={styles.eyebrow}>ASCII AIRWORTHINESS TEST</p>
+                <p className={styles.eyebrow}>AIRWORTHINESS TEST</p>
                 <h3>Thread the toner.</h3>
                 <p>Every flap is a decision. Clear a stack for one point. Touch anything and the copier wins.</p>
                 <button type="button" onClick={() => flap()} className={styles.primaryButton}>

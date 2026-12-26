@@ -132,7 +132,7 @@ Required operations include:
 
 Update `src/components/member-page-editor/ids.ts` so duplicating a row assigns new IDs to both child blocks.
 
-The existing 12-block limit counts leaf blocks, not top-level entries. A page with six two-block rows has 12 blocks. Both `validation.ts` and `document-ops.ts` must use the same flattened leaf count.
+The block limit (12 in this plan, 24 since 2026-12-25) counts leaf blocks, not top-level entries. A page with six two-block rows has 12 blocks. Both `validation.ts` and `document-ops.ts` must use the same flattened leaf count.
 
 Count featured projects across all leaf blocks, including blocks inside rows. The existing one-featured-project limit still applies.
 
@@ -149,7 +149,7 @@ The validator must reject:
 - rows with missing or extra children;
 - nested rows;
 - duplicate block IDs across any entry;
-- more than 12 leaf blocks; and
+- more leaf blocks than the limit; and
 - more than one featured project across all entries.
 
 The validator must continue to accept existing all-leaf documents without changing their parsed output.
@@ -234,7 +234,7 @@ Run the focused tests and manually check one page at 375, 768, and 1280 CSS pixe
 - A degraded row child does not leave a hole or pull in a neighboring block.
 - Deleting one row child promotes the survivor to a single entry.
 - Undo restores the deleted child as a single entry at the former row position.
-- The 12-block limit counts leaf blocks inside rows.
+- The block limit counts leaf blocks inside rows.
 - Featured-project limits include featured projects inside rows.
 - Duplicating a row generates two new block IDs.
 - Existing all-leaf documents validate and render unchanged.

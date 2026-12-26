@@ -1,5 +1,6 @@
 import { findProject, type Project, type ProjectStatus } from "@/data/projects";
 import type { MemberSocialLinks } from "@/lib/members/socials";
+import type { MemberThemeSemanticTokens } from "@/lib/members/v2/themes";
 
 export type MemberShowcase =
   | { kind: "project"; projectSlug: string }
@@ -27,6 +28,14 @@ export interface MemberDirectoryItem {
   slug: string;
   displayName: string;
   blurb: string | null;
+  /**
+   * The colours the member's own page wears, straight from the reviewed theme
+   * registry. Null when the page has none we recognise; the card then stays in
+   * HAM's colours.
+   */
+  palette: MemberThemeSemanticTokens | null;
+  /** The portrait on their published page, if it has one that can be shown. */
+  portraitAssetId: string | null;
 }
 
 export interface ResolvedShowcase {

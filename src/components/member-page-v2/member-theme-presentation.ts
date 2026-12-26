@@ -24,15 +24,49 @@ const MEMBER_THEME_CUSTOM_PROPERTIES = [
 /** Registry tokens are literal six-digit hex; nothing else may reach CSS. */
 const REVIEWED_TOKEN = /^#[0-9a-f]{6}$/i;
 
+/** How much of the ink a hard shadow keeps on dark paper. */
+const DARK_SHADOW_INK = 0.38;
+
+function mixHex(first: string, second: string, share: number): string {
+  const channels = [1, 3, 5].map((offset) => {
+    const a = Number.parseInt(first.slice(offset, offset + 2), 16);
+    const b = Number.parseInt(second.slice(offset, offset + 2), 16);
+    return Math.round(a * share + b * (1 - share))
+      .toString(16)
+      .padStart(2, "0");
+  });
+  return `#${channels.join("")}`;
+}
+
+/**
+ * What a theme needs beyond its seven colours: which way round the browser
+ * should draw its own controls, and a shadow that stays behind the page. On
+ * light paper that is the ink; on dark paper the ink is the lightest colour
+ * there is, so the shadow is mostly paper.
+ */
+function derivedProperties(
+  theme: ResolvedMemberThemeAccent,
+): ReadonlyArray<readonly [string, string]> {
+  const { ink, paper } = theme.tokens;
+  return [
+    [
+      "--member-shadow",
+      theme.tone === "dark" ? mixHex(ink, paper, DARK_SHADOW_INK) : ink,
+    ],
+    ["--member-scheme", theme.tone],
+  ];
+}
+
 export function memberThemeStyle(
   theme: ResolvedMemberThemeAccent,
 ): CSSProperties {
-  return Object.fromEntries(
-    MEMBER_THEME_CUSTOM_PROPERTIES.map(([property, token]) => [
+  return Object.fromEntries([
+    ...MEMBER_THEME_CUSTOM_PROPERTIES.map(([property, token]) => [
       property,
       theme.tokens[token],
     ]),
-  ) as CSSProperties;
+    ...derivedProperties(theme),
+  ]) as CSSProperties;
 }
 
 /**
@@ -49,7 +83,7 @@ export function memberThemeStyle(
 export function memberThemeCustomPropertyText(
   theme: ResolvedMemberThemeAccent,
 ): string {
-  return MEMBER_THEME_CUSTOM_PROPERTIES.map(([property, token]) => {
+  const tokens = MEMBER_THEME_CUSTOM_PROPERTIES.map(([property, token]) => {
     const value = theme.tokens[token];
     if (!REVIEWED_TOKEN.test(value)) {
       throw new Error(
@@ -57,5 +91,9 @@ export function memberThemeCustomPropertyText(
       );
     }
     return `${property}:${value}`;
-  }).join(";");
+  });
+  const derived = derivedProperties(theme).map(
+    ([property, value]) => `${property}:${value}`,
+  );
+  return [...tokens, ...derived].join(";");
 }

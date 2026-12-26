@@ -4,34 +4,55 @@ import { findProject } from "@/data/projects";
 import type {
   AdditionalLinksBlock,
   CalloutQuoteBlock,
+  DividerBlock,
   EmbedBlock,
+  FactsBlock,
   FeaturedProjectBlock,
   GalleryBlock,
   ImageBlock,
   MemberBlock,
+  MemberBlockBase,
   MemberBlockRow,
+  MemberBlockType,
   MemberImageRef,
   MemberPageDocumentV2,
   MemberPageEntry,
   MemberPageFrameV2,
   MemberProjectRef,
   ProjectListBlock,
+  PuffBlock,
   RichTextBlock,
+  RichTextVariant,
   SocialPlatformId,
 } from "@/lib/members/v2/document";
 import {
+  ADDITIONAL_LINKS_VARIANTS,
+  CALLOUT_QUOTE_VARIANTS,
+  DIVIDER_VARIANTS,
+  EMBED_VARIANTS,
+  FACTS_VARIANTS,
+  FEATURED_PROJECT_VARIANTS,
+  GALLERY_VARIANTS,
+  IMAGE_VARIANTS,
   MEMBER_BLOCK_ROW_RATIOS,
   MEMBER_PROJECT_STATUSES,
   MEMBER_SOCIAL_PLATFORM_IDS,
+  PROJECT_LIST_VARIANTS,
+  RICH_TEXT_VARIANTS,
+  calloutTakesAttribution,
+  memberBlockDefaultHeading,
 } from "@/lib/members/v2/document";
 import {
   MAX_BLOCKS,
+  MAX_BLOCK_HEADING_CHARS,
   MAX_CALLOUT_CHARS,
   MAX_CAPTION_CHARS,
   MAX_COLLECTION_ITEMS,
   MAX_DISPLAY_NAME_CHARS,
   MAX_DOCUMENT_BYTES,
   MAX_EMBED_TITLE_CHARS,
+  MAX_FACT_LABEL_CHARS,
+  MAX_FACT_VALUE_CHARS,
   MAX_FEATURED_PROJECT_BLOCKS,
   MAX_IMAGE_ALT_CHARS,
   MAX_LINK_DESCRIPTION_CHARS,
@@ -39,12 +60,25 @@ import {
   MAX_PROJECT_DESCRIPTION_CHARS,
   MAX_PROJECT_NAME_CHARS,
   MAX_PROJECT_TYPE_CHARS,
+  MAX_PUFF_TEXT_CHARS,
   MAX_QUOTE_ATTRIBUTION_CHARS,
   MAX_READY_ASSETS,
   MAX_SUMMARY_CHARS,
+  MAX_TAG_CHARS,
   MAX_URL_CHARS,
   MIN_GALLERY_ITEMS,
 } from "@/lib/members/v2/limits";
+import type { MemberPageLook, MemberStickers } from "@/lib/members/v2/look";
+import {
+  MEMBER_CARD_STYLES,
+  MEMBER_HEADER_LAYOUTS,
+  MEMBER_LOOK_DEFAULTS,
+  MEMBER_NAME_STYLES,
+  MEMBER_PORTRAIT_STYLES,
+  MEMBER_STICKER_IDS,
+  MEMBER_STICKER_SLOTS,
+  MEMBER_THEME_PATTERNS,
+} from "@/lib/members/v2/look";
 import { parseRichTextDoc } from "@/lib/members/v2/rich-text";
 import {
   assertNeverMemberThemeLifecycle,
@@ -52,6 +86,7 @@ import {
   isMemberThemeId,
   isRenderableThemeAccentPair,
 } from "@/lib/members/v2/themes";
+import { PUFF_STILLS, type PuffStillId } from "@/lib/puff/poses";
 
 export interface MemberPageDocumentV2ValidationError {
   path: (string | number)[];
@@ -73,6 +108,7 @@ type Parsed<T> = { ok: true; value: T } | { ok: false };
 
 const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f-\u009f]/u;
 const SOCIAL_PLATFORM_IDS = new Set<string>(MEMBER_SOCIAL_PLATFORM_IDS);
+const PUFF_STILL_IDS = Object.keys(PUFF_STILLS) as PuffStillId[];
 
 function addError(
   state: ParseState,
@@ -421,6 +457,139 @@ function parseTheme(
   return { id: theme.id, accentId: theme.accentId };
 }
 
+/**
+ * A choice that is only stored when it differs from the default. Writing the
+ * default out loud is refused, so one look has exactly one stored form.
+ */
+function parseOptionalChoice<T extends string, D extends T>(
+  source: Record<string, unknown>,
+  key: string,
+  allowed: readonly T[],
+  fallback: D,
+  path: (string | number)[],
+  state: ParseState,
+  label: string,
+): Parsed<Exclude<T, D> | undefined> {
+  if (!Object.hasOwn(source, key)) return { ok: true, value: undefined };
+  return parseEnum(
+    source[key],
+    allowed.filter((id): id is Exclude<T, D> => id !== fallback),
+    [...path, key],
+    state,
+    label,
+  );
+}
+
+function parseStickers(
+  value: unknown,
+  path: (string | number)[],
+  state: ParseState,
+): MemberStickers | null {
+  const stickers = requirePlainObject(value, path, state);
+  if (!stickers) return null;
+  rejectUnknownKeys(stickers, MEMBER_STICKER_SLOTS, path, state);
+
+  const parsed: MemberStickers = {};
+  let valid = true;
+  for (const slot of MEMBER_STICKER_SLOTS) {
+    if (!Object.hasOwn(stickers, slot)) continue;
+    const sticker = parseEnum(
+      stickers[slot],
+      MEMBER_STICKER_IDS,
+      [...path, slot],
+      state,
+      "sticker",
+    );
+    if (sticker.ok) parsed[slot] = sticker.value;
+    else valid = false;
+  }
+  return valid ? parsed : null;
+}
+
+function parseLook(
+  value: unknown,
+  path: (string | number)[],
+  state: ParseState,
+): MemberPageLook | null {
+  const look = requirePlainObject(value, path, state);
+  if (!look) return null;
+  rejectUnknownKeys(
+    look,
+    ["header", "name", "portrait", "cards", "pattern", "stickers"],
+    path,
+    state,
+  );
+
+  const header = parseOptionalChoice(
+    look,
+    "header",
+    MEMBER_HEADER_LAYOUTS,
+    MEMBER_LOOK_DEFAULTS.header,
+    path,
+    state,
+    "header layout",
+  );
+  const name = parseOptionalChoice(
+    look,
+    "name",
+    MEMBER_NAME_STYLES,
+    MEMBER_LOOK_DEFAULTS.name,
+    path,
+    state,
+    "name style",
+  );
+  const portrait = parseOptionalChoice(
+    look,
+    "portrait",
+    MEMBER_PORTRAIT_STYLES,
+    MEMBER_LOOK_DEFAULTS.portrait,
+    path,
+    state,
+    "portrait style",
+  );
+  const cards = parseOptionalChoice(
+    look,
+    "cards",
+    MEMBER_CARD_STYLES,
+    MEMBER_LOOK_DEFAULTS.cards,
+    path,
+    state,
+    "card style",
+  );
+  const pattern = Object.hasOwn(look, "pattern")
+    ? parseEnum(
+        look.pattern,
+        MEMBER_THEME_PATTERNS,
+        [...path, "pattern"],
+        state,
+        "pattern",
+      )
+    : ({ ok: true, value: undefined } as const);
+  const stickers = Object.hasOwn(look, "stickers")
+    ? parseStickers(look.stickers, [...path, "stickers"], state)
+    : undefined;
+
+  if (
+    !header.ok ||
+    !name.ok ||
+    !portrait.ok ||
+    !cards.ok ||
+    !pattern.ok ||
+    stickers === null
+  ) {
+    return null;
+  }
+
+  return {
+    ...(header.value ? { header: header.value } : {}),
+    ...(name.value ? { name: name.value } : {}),
+    ...(portrait.value ? { portrait: portrait.value } : {}),
+    ...(cards.value ? { cards: cards.value } : {}),
+    ...(pattern.value ? { pattern: pattern.value } : {}),
+    ...(stickers ? { stickers } : {}),
+  };
+}
+
 function parseFrame(
   value: unknown,
   path: (string | number)[],
@@ -430,7 +599,17 @@ function parseFrame(
   if (!frame) return null;
   rejectUnknownKeys(
     frame,
-    ["displayName", "summary", "websiteUrl", "socialLinks", "portrait", "theme"],
+    [
+      "displayName",
+      "summary",
+      "websiteUrl",
+      "socialLinks",
+      "portrait",
+      "theme",
+      "tag",
+      "cover",
+      "look",
+    ],
     path,
     state,
   );
@@ -465,13 +644,41 @@ function parseFrame(
   }
   const theme = parseTheme(frame.theme, [...path, "theme"], state);
 
+  // Everything below is newer than the frame itself. An absent key stays
+  // absent, so a page saved before it existed parses to what was stored.
+  const tag = Object.hasOwn(frame, "tag")
+    ? parseRequiredText(frame.tag, MAX_TAG_CHARS, [...path, "tag"], state)
+    : ({ ok: true, value: undefined } as const);
+  const look = Object.hasOwn(frame, "look")
+    ? parseLook(frame.look, [...path, "look"], state)
+    : undefined;
+  let cover: MemberImageRef | undefined;
+  let coverValid = true;
+  if (Object.hasOwn(frame, "cover")) {
+    cover = parseImageRef(frame.cover, [...path, "cover"], state) ?? undefined;
+    coverValid = cover !== undefined;
+    // Publishing makes every referenced picture public. A cover that no layout
+    // shows would be public without its owner being able to see it.
+    if (coverValid && look?.header !== "banner") {
+      addError(
+        state,
+        [...path, "cover"],
+        "A cover picture needs the banner header.",
+      );
+      coverValid = false;
+    }
+  }
+
   if (
     !displayName.ok ||
     !summary.ok ||
     !websiteUrl.ok ||
     !socialLinks ||
     !portraitValid ||
-    !theme
+    !theme ||
+    !tag.ok ||
+    !coverValid ||
+    look === null
   ) {
     return null;
   }
@@ -483,6 +690,9 @@ function parseFrame(
     socialLinks,
     portrait,
     theme,
+    ...(tag.value ? { tag: tag.value } : {}),
+    ...(cover ? { cover } : {}),
+    ...(look ? { look } : {}),
   };
 }
 
@@ -729,6 +939,83 @@ function parseGalleryItems(
     : null;
 }
 
+function parseFactItems(
+  value: unknown,
+  path: (string | number)[],
+  state: ParseState,
+): FactsBlock["items"] | null {
+  if (!Array.isArray(value)) {
+    addError(state, path, "Facts must be an array.");
+    return null;
+  }
+  if (value.length === 0 || value.length > MAX_COLLECTION_ITEMS) {
+    addError(
+      state,
+      path,
+      `Facts must contain between 1 and ${MAX_COLLECTION_ITEMS} entries.`,
+    );
+  }
+
+  const items = value.map((itemValue, index) => {
+    const itemPath = [...path, index];
+    const item = requirePlainObject(itemValue, itemPath, state);
+    if (!item) return null;
+    rejectUnknownKeys(item, ["id", "label", "value"], itemPath, state);
+    const id = parseUniqueId(item.id, [...itemPath, "id"], state);
+    const label = parseRequiredText(
+      item.label,
+      MAX_FACT_LABEL_CHARS,
+      [...itemPath, "label"],
+      state,
+    );
+    const detail = parseNullableText(
+      item.value,
+      MAX_FACT_VALUE_CHARS,
+      [...itemPath, "value"],
+      state,
+    );
+    return id.ok && label.ok && detail.ok
+      ? { id: id.value, label: label.value, value: detail.value }
+      : null;
+  });
+  return items.every((item): item is FactsBlock["items"][number] => item !== null)
+    ? items
+    : null;
+}
+
+/**
+ * The title above a block, as the piece of the block that stores it: nothing
+ * when it was left out, so a block without one parses to what was stored.
+ */
+function parseHeading(
+  block: Record<string, unknown>,
+  type: MemberBlockType,
+  path: (string | number)[],
+  state: ParseState,
+): Parsed<Pick<MemberBlockBase, "heading">> {
+  if (!Object.hasOwn(block, "heading")) return { ok: true, value: {} };
+  if (block.heading === null) {
+    if (memberBlockDefaultHeading(type) !== null) {
+      return { ok: true, value: { heading: null } };
+    }
+    addError(
+      state,
+      [...path, "heading"],
+      "This block has no title of its own to remove.",
+    );
+    return { ok: false };
+  }
+  const heading = parseRequiredText(
+    block.heading,
+    MAX_BLOCK_HEADING_CHARS,
+    [...path, "heading"],
+    state,
+  );
+  return heading.ok
+    ? { ok: true, value: { heading: heading.value } }
+    : { ok: false };
+}
+
 function parseBlock(
   value: unknown,
   path: (string | number)[],
@@ -743,33 +1030,61 @@ function parseBlock(
   }
 
   if (block.type === "richText") {
-    rejectUnknownKeys(block, ["id", "type", "content"], path, state);
+    rejectUnknownKeys(
+      block,
+      ["id", "type", "heading", "variant", "content"],
+      path,
+      state,
+    );
+    const heading = parseHeading(block, block.type, path, state);
+    const variant = parseOptionalChoice<RichTextVariant, "plain">(
+      block,
+      "variant",
+      RICH_TEXT_VARIANTS,
+      "plain",
+      path,
+      state,
+      "text variant",
+    );
     const content = parseRichTextDoc(block.content);
     if (!content.success) {
       for (const error of content.errors) {
         addError(state, [...path, "content", ...error.path], error.message);
       }
     }
-    return id.ok && content.success
-      ? { id: id.value, type: "richText", content: content.doc } satisfies RichTextBlock
+    return id.ok && heading.ok && variant.ok && content.success
+      ? {
+          id: id.value,
+          type: "richText",
+          ...heading.value,
+          ...(variant.value ? { variant: variant.value } : {}),
+          content: content.doc,
+        } satisfies RichTextBlock
       : null;
   }
 
   if (block.type === "featuredProject") {
     state.featuredProjectBlocks += 1;
-    rejectUnknownKeys(block, ["id", "type", "variant", "project"], path, state);
+    rejectUnknownKeys(
+      block,
+      ["id", "type", "heading", "variant", "project"],
+      path,
+      state,
+    );
+    const heading = parseHeading(block, block.type, path, state);
     const variant = parseEnum(
       block.variant,
-      ["card", "artwork-first"] as const,
+      FEATURED_PROJECT_VARIANTS,
       [...path, "variant"],
       state,
       "featured project variant",
     );
     const project = parseProject(block.project, [...path, "project"], state);
-    return id.ok && variant.ok && project
+    return id.ok && heading.ok && variant.ok && project
       ? {
           id: id.value,
           type: "featuredProject",
+          ...heading.value,
           variant: variant.value,
           project,
         } satisfies FeaturedProjectBlock
@@ -777,19 +1092,26 @@ function parseBlock(
   }
 
   if (block.type === "projectList") {
-    rejectUnknownKeys(block, ["id", "type", "variant", "projects"], path, state);
+    rejectUnknownKeys(
+      block,
+      ["id", "type", "heading", "variant", "projects"],
+      path,
+      state,
+    );
+    const heading = parseHeading(block, block.type, path, state);
     const variant = parseEnum(
       block.variant,
-      ["stacked", "compact"] as const,
+      PROJECT_LIST_VARIANTS,
       [...path, "variant"],
       state,
       "project list variant",
     );
     const projects = parseProjectEntries(block.projects, [...path, "projects"], state);
-    return id.ok && variant.ok && projects
+    return id.ok && heading.ok && variant.ok && projects
       ? {
           id: id.value,
           type: "projectList",
+          ...heading.value,
           variant: variant.value,
           projects,
         } satisfies ProjectListBlock
@@ -797,19 +1119,26 @@ function parseBlock(
   }
 
   if (block.type === "additionalLinks") {
-    rejectUnknownKeys(block, ["id", "type", "variant", "links"], path, state);
+    rejectUnknownKeys(
+      block,
+      ["id", "type", "heading", "variant", "links"],
+      path,
+      state,
+    );
+    const heading = parseHeading(block, block.type, path, state);
     const variant = parseEnum(
       block.variant,
-      ["list", "buttons"] as const,
+      ADDITIONAL_LINKS_VARIANTS,
       [...path, "variant"],
       state,
       "additional links variant",
     );
     const links = parseLinkEntries(block.links, [...path, "links"], state);
-    return id.ok && variant.ok && links
+    return id.ok && heading.ok && variant.ok && links
       ? {
           id: id.value,
           type: "additionalLinks",
+          ...heading.value,
           variant: variant.value,
           links,
         } satisfies AdditionalLinksBlock
@@ -817,10 +1146,16 @@ function parseBlock(
   }
 
   if (block.type === "image") {
-    rejectUnknownKeys(block, ["id", "type", "variant", "image", "caption"], path, state);
+    rejectUnknownKeys(
+      block,
+      ["id", "type", "heading", "variant", "image", "caption"],
+      path,
+      state,
+    );
+    const heading = parseHeading(block, block.type, path, state);
     const variant = parseEnum(
       block.variant,
-      ["framed", "wide"] as const,
+      IMAGE_VARIANTS,
       [...path, "variant"],
       state,
       "image variant",
@@ -832,10 +1167,11 @@ function parseBlock(
       [...path, "caption"],
       state,
     );
-    return id.ok && variant.ok && image && caption.ok
+    return id.ok && heading.ok && variant.ok && image && caption.ok
       ? {
           id: id.value,
           type: "image",
+          ...heading.value,
           variant: variant.value,
           image,
           caption: caption.value,
@@ -844,19 +1180,26 @@ function parseBlock(
   }
 
   if (block.type === "gallery") {
-    rejectUnknownKeys(block, ["id", "type", "variant", "items"], path, state);
+    rejectUnknownKeys(
+      block,
+      ["id", "type", "heading", "variant", "items"],
+      path,
+      state,
+    );
+    const heading = parseHeading(block, block.type, path, state);
     const variant = parseEnum(
       block.variant,
-      ["grid", "strip"] as const,
+      GALLERY_VARIANTS,
       [...path, "variant"],
       state,
       "gallery variant",
     );
     const items = parseGalleryItems(block.items, [...path, "items"], state);
-    return id.ok && variant.ok && items
+    return id.ok && heading.ok && variant.ok && items
       ? {
           id: id.value,
           type: "gallery",
+          ...heading.value,
           variant: variant.value,
           items,
         } satisfies GalleryBlock
@@ -866,13 +1209,14 @@ function parseBlock(
   if (block.type === "calloutQuote") {
     rejectUnknownKeys(
       block,
-      ["id", "type", "variant", "text", "attribution"],
+      ["id", "type", "heading", "variant", "text", "attribution"],
       path,
       state,
     );
+    const heading = parseHeading(block, block.type, path, state);
     const variant = parseEnum(
       block.variant,
-      ["note", "quote"] as const,
+      CALLOUT_QUOTE_VARIANTS,
       [...path, "variant"],
       state,
       "callout variant",
@@ -889,14 +1233,24 @@ function parseBlock(
       [...path, "attribution"],
       state,
     );
-    if (variant.ok && variant.value === "note" && attribution.ok && attribution.value) {
-      addError(state, [...path, "attribution"], "Note attribution must be null.");
+    const attributionAllowed =
+      !variant.ok ||
+      !attribution.ok ||
+      attribution.value === null ||
+      calloutTakesAttribution(variant.value);
+    if (!attributionAllowed) {
+      addError(
+        state,
+        [...path, "attribution"],
+        "Only quotes may carry an attribution; otherwise it must be null.",
+      );
     }
-    return id.ok && variant.ok && text.ok && attribution.ok &&
-        (variant.value === "quote" || attribution.value === null)
+    return id.ok && heading.ok && variant.ok && text.ok && attribution.ok &&
+        attributionAllowed
       ? {
           id: id.value,
           type: "calloutQuote",
+          ...heading.value,
           variant: variant.value,
           text: text.value,
           attribution: attribution.value,
@@ -907,13 +1261,14 @@ function parseBlock(
   if (block.type === "embed") {
     rejectUnknownKeys(
       block,
-      ["id", "type", "variant", "url", "title", "showFrame"],
+      ["id", "type", "heading", "variant", "url", "title", "showFrame"],
       path,
       state,
     );
+    const heading = parseHeading(block, block.type, path, state);
     const variant = parseEnum(
       block.variant,
-      ["compact", "standard", "widescreen"] as const,
+      EMBED_VARIANTS,
       [...path, "variant"],
       state,
       "embed variant",
@@ -937,16 +1292,87 @@ function parseBlock(
     if (typeof showFrame !== "boolean") {
       addError(state, [...path, "showFrame"], "Show frame must be a boolean.");
     }
-    return id.ok && variant.ok && url.ok && url.value && title.ok &&
-        typeof showFrame === "boolean"
+    return id.ok && heading.ok && variant.ok && url.ok && url.value &&
+        title.ok && typeof showFrame === "boolean"
       ? {
           id: id.value,
           type: "embed",
+          ...heading.value,
           variant: variant.value,
           url: url.value,
           title: title.value,
           showFrame,
         } satisfies EmbedBlock
+      : null;
+  }
+
+  if (block.type === "facts") {
+    rejectUnknownKeys(
+      block,
+      ["id", "type", "heading", "variant", "items"],
+      path,
+      state,
+    );
+    const heading = parseHeading(block, block.type, path, state);
+    const variant = parseEnum(
+      block.variant,
+      FACTS_VARIANTS,
+      [...path, "variant"],
+      state,
+      "facts variant",
+    );
+    const items = parseFactItems(block.items, [...path, "items"], state);
+    return id.ok && heading.ok && variant.ok && items
+      ? {
+          id: id.value,
+          type: "facts",
+          ...heading.value,
+          variant: variant.value,
+          items,
+        } satisfies FactsBlock
+      : null;
+  }
+
+  if (block.type === "divider") {
+    rejectUnknownKeys(block, ["id", "type", "variant"], path, state);
+    const variant = parseEnum(
+      block.variant,
+      DIVIDER_VARIANTS,
+      [...path, "variant"],
+      state,
+      "divider variant",
+    );
+    return id.ok && variant.ok
+      ? {
+          id: id.value,
+          type: "divider",
+          variant: variant.value,
+        } satisfies DividerBlock
+      : null;
+  }
+
+  if (block.type === "puff") {
+    rejectUnknownKeys(block, ["id", "type", "variant", "text"], path, state);
+    const variant = parseEnum(
+      block.variant,
+      PUFF_STILL_IDS,
+      [...path, "variant"],
+      state,
+      "Puff pose",
+    );
+    const text = parseNullableText(
+      block.text,
+      MAX_PUFF_TEXT_CHARS,
+      [...path, "text"],
+      state,
+    );
+    return id.ok && variant.ok && text.ok
+      ? {
+          id: id.value,
+          type: "puff",
+          variant: variant.value,
+          text: text.value,
+        } satisfies PuffBlock
       : null;
   }
 

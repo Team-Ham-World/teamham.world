@@ -5,9 +5,11 @@ import type {
 } from "@/lib/members/v2/document";
 import type { AssetMetadata } from "../MemberPageV2View";
 
+import { ArrowUpRightIcon } from "@/components/icons";
 import { findProject } from "@/data/projects";
 import { ProjectArtwork, StatusStamp } from "@/components/project-visuals";
-import { MemberPageV2Image } from "./MemberPageV2Image";
+import { MemberPageV2Img } from "./MemberPageV2Image";
+import styles from "./blocks.module.css";
 
 export interface ResolvedMemberPageProject {
   name: string;
@@ -66,69 +68,63 @@ export function resolveMemberPageProject(
   };
 }
 
-interface MemberPageV2ProjectCardProps {
-  project: ResolvedMemberPageProject;
-  assetMetadata: ReadonlyMap<string, AssetMetadata>;
-  variant: "featured" | "stacked" | "compact";
-  artworkPlacement?: "before" | "after";
-}
+/**
+ * How one project is laid out. `spread` and `stacked` put the picture beside
+ * the words as soon as there is room; `card` always stacks them.
+ */
+export type MemberPageV2ProjectPresentation = "card" | "spread" | "stacked";
 
 export function MemberPageV2ProjectCard({
   project,
   assetMetadata,
-  variant,
+  presentation,
   artworkPlacement = "before",
-}: MemberPageV2ProjectCardProps) {
-  if (variant === "compact") {
-    return (
-      <article
-        className="border-l-4 border-ink pl-4"
-        data-project-presentation="compact"
-      >
-        <ProjectFacts project={project} headingClassName="text-lg" />
-        <ProjectLinks project={project} className="mt-3" />
-      </article>
-    );
-  }
-
-  const featured = variant === "featured";
+  artworkSizes,
+}: Readonly<{
+  project: ResolvedMemberPageProject;
+  assetMetadata: ReadonlyMap<string, AssetMetadata>;
+  presentation: MemberPageV2ProjectPresentation;
+  artworkPlacement?: "before" | "after";
+  artworkSizes: string;
+}>) {
   const artwork = (
-    <ProjectVisual
-      project={project}
-      assetMetadata={assetMetadata}
-      sizes={
-        featured
-          ? "(min-width: 1024px) 540px, calc(100vw - 4.5rem)"
-          : "(min-width: 1024px) 720px, calc(100vw - 4rem)"
-      }
-    />
+    <div className={styles.projectArt}>
+      <ProjectVisual
+        project={project}
+        assetMetadata={assetMetadata}
+        sizes={artworkSizes}
+      />
+    </div>
   );
 
   return (
     <article
-      className={
-        featured
-          ? "card-tilt border-2 border-ink bg-surface p-5 shadow-[6px_6px_0_0_var(--color-ink)] sm:p-6"
-          : "card-tilt border-2 border-ink bg-surface p-4 shadow-[4px_4px_0_0_var(--color-ink)] sm:p-5"
-      }
-      data-project-presentation={variant}
+      className={`${styles.card} ${styles.project}`}
+      data-project-presentation={presentation}
     >
-      {artworkPlacement === "before" ? (
-        <div className={featured ? "mb-6" : "mb-4"}>{artwork}</div>
-      ) : null}
+      {artworkPlacement === "before" ? artwork : null}
+      <div className="min-w-0">
+        <ProjectFacts project={project} />
+        <ProjectLinks project={project} />
+      </div>
+      {artworkPlacement === "after" ? artwork : null}
+    </article>
+  );
+}
 
-      <ProjectFacts
-        project={project}
-        headingClassName={
-          featured ? "text-2xl md:text-3xl" : "text-xl sm:text-2xl"
-        }
-      />
-
-      {artworkPlacement === "after" ? (
-        <div className="mt-6">{artwork}</div>
-      ) : null}
-
-      <ProjectLinks project={project} className={featured ? "mt-5" : "mt-4"} />
+/** One line of a list: no picture, no card. */
+export function MemberPageV2ProjectRow({
+  project,
+}: Readonly<{ project: ResolvedMemberPageProject }>) {
+  return (
+    <article
+      className={styles.compactProject}
+      data-project-presentation="compact"
+    >
+      <div className="min-w-0">
+        <ProjectFacts project={project} />
+      </div>
+      <ProjectLinks project={project} />
     </article>
   );
 }
@@ -144,8 +140,11 @@ function ProjectVisual({
 }) {
   if (project.artwork?.kind === "member") {
     return (
-      <div data-project-artwork-source="member">
-        <MemberPageV2Image
+      <div
+        data-project-artwork-source="member"
+        className={styles.artwork}
+      >
+        <MemberPageV2Img
           imageRef={project.artwork.imageRef}
           assetMetadata={assetMetadata}
           sizes={sizes}
@@ -172,56 +171,33 @@ function ProjectVisual({
   );
 }
 
-function ProjectFacts({
-  project,
-  headingClassName,
-}: {
-  project: ResolvedMemberPageProject;
-  headingClassName: string;
-}) {
+function ProjectFacts({ project }: { project: ResolvedMemberPageProject }) {
   return (
     <>
-      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
-        <h3 className={`font-display leading-tight ${headingClassName}`}>
-          {project.name}
-        </h3>
+      <div className={styles.projectHead}>
+        <h3 className={`font-display ${styles.projectName}`}>{project.name}</h3>
         <StatusStamp status={project.status} />
       </div>
-      <p className="mt-2 text-xs font-bold tracking-[0.18em] text-muted uppercase">
-        {project.type}
-      </p>
-      <p
-        className={
-          headingClassName === "text-lg"
-            ? "mt-2 text-sm leading-relaxed text-muted"
-            : "mt-4 max-w-prose leading-relaxed text-muted"
-        }
-      >
-        {project.shortDescription}
-      </p>
+      <p className={styles.projectType}>{project.type}</p>
+      <p className={styles.projectWords}>{project.shortDescription}</p>
     </>
   );
 }
 
-function ProjectLinks({
-  project,
-  className,
-}: {
-  project: ResolvedMemberPageProject;
-  className: string;
-}) {
+function ProjectLinks({ project }: { project: ResolvedMemberPageProject }) {
   if (!project.publicUrl && !project.repository) return null;
 
   return (
-    <ul className={`${className} flex flex-wrap gap-x-6 gap-y-1 text-sm`}>
+    <ul className={styles.projectLinks}>
       {project.publicUrl ? (
         <li>
           <a
             href={project.publicUrl}
             rel="noopener noreferrer"
-            className="inline-flex min-h-11 min-w-11 items-center font-bold text-interactive-blue underline underline-offset-4"
+            aria-label={`Visit ${project.name}`}
+            className="btn"
           >
-            Visit
+            Visit <ArrowUpRightIcon />
           </a>
         </li>
       ) : null}
@@ -230,7 +206,8 @@ function ProjectLinks({
           <a
             href={project.repository}
             rel="noopener noreferrer"
-            className="inline-flex min-h-11 min-w-11 items-center font-bold text-interactive-blue underline underline-offset-4"
+            aria-label={`Source of ${project.name}`}
+            className={`ink-link ${styles.sourceLink}`}
           >
             Source
           </a>

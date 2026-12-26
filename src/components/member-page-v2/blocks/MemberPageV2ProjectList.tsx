@@ -3,9 +3,12 @@ import type { AssetMetadata } from "../MemberPageV2View";
 
 import {
   MemberPageV2ProjectCard,
+  MemberPageV2ProjectRow,
   resolveMemberPageProject,
   type ResolvedMemberPageProject,
 } from "./MemberPageV2Project";
+import { MemberPageV2Section } from "./MemberPageV2Section";
+import styles from "./blocks.module.css";
 
 interface MemberPageV2ProjectListProps {
   block: ProjectListBlock;
@@ -29,29 +32,29 @@ export function MemberPageV2ProjectList({
   if (resolved.length === 0) return null;
 
   return (
-    <section aria-labelledby={`projects-${block.id}`}>
-      <h2
-        id={`projects-${block.id}`}
-        className="text-xs font-bold tracking-[0.18em] text-muted uppercase"
-      >
-        Projects
-      </h2>
-      <div
-        className={
-          block.variant === "stacked"
-            ? "mt-4 space-y-6"
-            : "mt-4 space-y-4"
-        }
-      >
-        {resolved.map((entry) => (
-          <MemberPageV2ProjectCard
-            key={entry.id}
-            project={entry.project}
-            assetMetadata={assetMetadata}
-            variant={block.variant}
-          />
-        ))}
+    <MemberPageV2Section
+      block={block}
+      measure={block.variant === "compact" ? "medium" : undefined}
+    >
+      <div className={styles.projects} data-project-list={block.variant}>
+        {resolved.map((entry) =>
+          block.variant === "compact" ? (
+            <MemberPageV2ProjectRow key={entry.id} project={entry.project} />
+          ) : (
+            <MemberPageV2ProjectCard
+              key={entry.id}
+              project={entry.project}
+              assetMetadata={assetMetadata}
+              presentation={block.variant === "grid" ? "card" : "stacked"}
+              artworkSizes={
+                block.variant === "grid"
+                  ? "(min-width: 90rem) 26rem, (min-width: 44rem) 42vw, 88vw"
+                  : "(min-width: 90rem) 38rem, (min-width: 52rem) 42vw, 88vw"
+              }
+            />
+          ),
+        )}
       </div>
-    </section>
+    </MemberPageV2Section>
   );
 }

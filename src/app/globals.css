@@ -27,11 +27,11 @@
   --font-body: var(--font-ham-body), Verdana, system-ui, sans-serif;
 
   /*
-   * BRAND.md §2's character-art exception, and nothing else. Character art only
-   * holds its shape on a grid where every glyph occupies the same cell, which
-   * neither Bricolage nor Atkinson provides. This is the platform's own
-   * monospace, so it adds no payload, and its scope is the mascot alone: no
-   * heading, label, or run of copy is ever set in it.
+   * BRAND.md §2's character-art exception. Character art only holds its shape
+   * on a grid where every glyph occupies the same cell, which neither Bricolage
+   * nor Atkinson provides. This is the platform's own monospace, so it adds no
+   * payload, and its scope is the Puffcade: nothing outside the games is set in
+   * it.
    */
   --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas,
     "DejaVu Sans Mono", monospace;
@@ -49,6 +49,29 @@
     }
   }
 
+  /*
+   * Fluid type. Each step names its job, and grows with the window between two
+   * fixed sizes, so no page needs its own ladder of breakpoints. The hero also
+   * watches the height, or a phone on its side would show nothing but headline.
+   */
+  --text-lead: clamp(1.0625rem, 0.98rem + 0.4vw, 1.375rem);
+  --text-lead--line-height: 1.55;
+
+  --text-heading: clamp(1.625rem, 1.35rem + 1.2vw, 2.375rem);
+  --text-heading--line-height: 1.08;
+  --text-heading--letter-spacing: -0.02em;
+
+  --text-title: clamp(2.375rem, 1.7rem + 3vw, 4.25rem);
+  --text-title--line-height: 0.98;
+  --text-title--letter-spacing: -0.03em;
+
+  --text-hero: clamp(2.625rem, min(1.1rem + 6.1vw, 5.6svh + 2.6vw), 5.75rem);
+  --text-hero--line-height: 0.98;
+  --text-hero--letter-spacing: -0.035em;
+
+  /* Paper settles; it does not bounce. */
+  --ease-paper: cubic-bezier(0.22, 1, 0.36, 1);
+
   /* Near-zero radii across cards, panels, and frames. */
   --radius-xs: 0px;
   --radius-sm: 0px;
@@ -56,21 +79,53 @@
   --radius-lg: 1px;
 }
 
+/*
+ * Past a 1600px window the whole sheet scales up, text and spacing together,
+ * instead of leaving a small page adrift on a big screen. Percentages keep a
+ * visitor's own browser text size in charge.
+ */
+html {
+  font-size: clamp(100%, 58.33% + 0.4167vw, 125%);
+  scrollbar-color: var(--color-ink) var(--color-paper);
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+/* A member's palette reaches the browser's own scrollbar and controls too. */
+html:has([data-theme-scope="page"]) {
+  color-scheme: var(--member-scheme);
+  scrollbar-color: var(--member-ink) var(--member-paper);
+}
+
 :root {
   color-scheme: light;
 
   /*
-   * Height of the site header, so the hero can be exactly one viewport minus
-   * the header above it. Tracks SiteNav's own box: the wordmark, its py-4 pair,
-   * and the 2px rule under it.
+   * The colour of every hard shadow. It is the page's ink, except on dark
+   * paper, where a shadow in full ink would be the brightest thing in sight.
    */
-  --nav-height: calc(4.75rem + 2px);
+  --print-shadow: var(--color-ink);
+
+  /* The one width every page, the header and the footer share. */
+  --page-max: clamp(82rem, 72vw, 96rem);
+  --page-gutter: clamp(1.25rem, 4.4vw, 4rem);
+
+  /*
+   * Height of the site header. SiteNav sizes its row from this value, so the
+   * hero can be exactly one viewport minus the header above it.
+   */
+  --nav-height: 4.25rem;
 }
 
 @media (min-width: 40rem) {
   :root {
-    --nav-height: calc(5.25rem + 2px);
+    --nav-height: 5.25rem;
   }
+}
+
+::selection {
+  background: var(--color-ink);
+  color: var(--color-paper);
 }
 
 body {
@@ -115,6 +170,41 @@ body:has([data-arcade-shell="fullscreen"]) > header {
 }
 
 /*
+ * The front page opens with a cover (`home-cover.tsx`) that carries HAM's mark
+ * itself, so the header drops its small one and the rule under it. On a wide
+ * window the cover starts at the very top, with the header lying over its sheet
+ * of ink. Both halves hang on the same `:has()`, so a browser without it simply
+ * keeps the ordinary header above the cover.
+ */
+body:has([data-cover]) > header [data-site-logo] {
+  display: none;
+}
+
+body:has([data-cover]) > header > div {
+  justify-content: flex-end;
+  border-bottom-color: transparent;
+}
+
+@media (min-width: 40rem) and (min-aspect-ratio: 11 / 10) {
+  body:has([data-cover]) > header {
+    position: absolute;
+    z-index: 5;
+    right: 0;
+    left: 0;
+    color: var(--color-paper);
+    pointer-events: none;
+  }
+
+  body:has([data-cover]) > header :is(a, button) {
+    pointer-events: auto;
+  }
+
+  body:has([data-cover]) > header :focus-visible {
+    outline-color: var(--color-paper);
+  }
+}
+
+/*
  * A member page dresses the whole sheet.
  *
  * The reviewed palette a member picks reaches the document root through the
@@ -135,6 +225,7 @@ body:has([data-theme-scope="page"]) {
   --color-surface: var(--member-surface);
   --color-decorative-red: var(--member-decorative-red);
   --color-interactive-blue: var(--member-interactive-blue);
+  --print-shadow: var(--member-shadow);
 }
 
 /*
@@ -150,6 +241,13 @@ body::before {
   pointer-events: none;
   opacity: 0.045;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23g)'/%3E%3C/svg%3E");
+}
+
+/* No paragraph ends on a word by itself where the browser can help it. */
+p,
+li,
+blockquote {
+  text-wrap: pretty;
 }
 
 /* High-visibility 3px offset focus outline (BRAND.md §2, WEBSITE.md §9). */
@@ -179,15 +277,257 @@ body::before {
   transition: transform 120ms steps(2, end);
 }
 
+/* The page column: one maximum width and one gutter, notches included. */
+@utility page-shell {
+  width: 100%;
+  max-width: calc(var(--page-max) + 2 * var(--page-gutter));
+  margin-inline: auto;
+  padding-right: max(var(--page-gutter), env(safe-area-inset-right));
+  padding-left: max(var(--page-gutter), env(safe-area-inset-left));
+}
+
+@layer components {
+  /*
+   * Display type. Bricolage Grotesque tops out at 800; synthesis stays off so a
+   * fallback render never smears a fake bold over it.
+   */
+  .font-display {
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-synthesis: none;
+    letter-spacing: -0.015em;
+    text-wrap: balance;
+  }
+
+  /* An inline link in running text or a row of actions. */
+  .ink-link {
+    color: var(--color-interactive-blue);
+    font-weight: 700;
+    text-decoration-line: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 0.28em;
+    transition: text-decoration-thickness 160ms var(--ease-paper);
+  }
+
+  .ink-link:hover {
+    text-decoration-thickness: 4px;
+  }
+
+  /*
+   * Buttons. Paper by default, ink for the one main action. The hard shadow is
+   * how far the button stands off the page: hovering lifts it, pressing pushes
+   * it flat.
+   */
+  .btn {
+    display: inline-flex;
+    min-height: 2.75rem;
+    align-items: center;
+    justify-content: center;
+    gap: 0.6rem;
+    border: 2px solid var(--color-border);
+    background: var(--color-surface);
+    padding: 0.5rem 1.1rem;
+    color: var(--color-ink);
+    font-weight: 700;
+    line-height: 1.2;
+    text-align: center;
+    text-decoration: none;
+    text-wrap: balance;
+    box-shadow: 3px 3px 0 0 var(--btn-shadow, var(--print-shadow));
+    cursor: pointer;
+    transition:
+      transform 160ms var(--ease-paper),
+      box-shadow 160ms var(--ease-paper),
+      background-color 160ms var(--ease-paper),
+      color 160ms var(--ease-paper);
+  }
+
+  .btn-solid {
+    --btn-shadow: var(--color-decorative-red);
+
+    background: var(--color-ink);
+    color: var(--color-paper);
+  }
+
+  .btn-lg {
+    min-height: 3.25rem;
+    padding: 0.7rem 1.5rem;
+    font-size: 1.0625rem;
+  }
+
+  @media (hover: hover) {
+    .btn:hover {
+      background: var(--color-interactive-blue);
+      color: var(--color-paper);
+      box-shadow: 5px 5px 0 0 var(--btn-shadow, var(--print-shadow));
+      transform: translate(-2px, -2px);
+    }
+  }
+
+  .btn:active {
+    box-shadow: 0 0 0 0 var(--btn-shadow, var(--print-shadow));
+    transform: translate(3px, 3px);
+  }
+
+  .btn:disabled {
+    background: transparent;
+    color: var(--color-muted);
+    border-color: var(--color-muted);
+    border-style: dashed;
+    box-shadow: none;
+    transform: none;
+    cursor: not-allowed;
+  }
+
+  /*
+   * A picture pasted onto the page: ink frame, hard shadow, a slight turn.
+   *
+   * The shadow is a sheet of ink lying under the whole picture rather than a
+   * `box-shadow`, which only paints outside the box: once turned, the seam
+   * between the two shows as a hairline of paper.
+   */
+  .print {
+    --tilt: 0deg;
+    --lift: 0.5rem;
+
+    position: relative;
+    isolation: isolate;
+    transform: rotate(var(--tilt));
+    transition: transform 420ms var(--ease-paper);
+  }
+
+  .print::before {
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    background: var(--print-shadow);
+    content: "";
+    transform: translate(var(--lift), var(--lift));
+    transition: transform 420ms var(--ease-paper);
+  }
+
+  .print-frame {
+    position: relative;
+    overflow: hidden;
+    border: 2px solid var(--color-border);
+    background: var(--color-ink);
+  }
+
+  @media (hover: hover) {
+    :is(a, button):hover > .print,
+    :is(a, button):hover .print,
+    .print-host:hover .print {
+      transform: translate(-0.2rem, -0.2rem) rotate(calc(var(--tilt) / 3));
+    }
+
+    :is(a, button):hover > .print::before,
+    :is(a, button):hover .print::before,
+    .print-host:hover .print::before {
+      transform: translate(
+        calc(var(--lift) + 0.35rem),
+        calc(var(--lift) + 0.35rem)
+      );
+    }
+  }
+
+  /* A whole card that is one link: lifts to be picked, presses flat. */
+  .member-card {
+    border: 2px solid var(--print-shadow);
+    box-shadow: 5px 5px 0 0 var(--print-shadow);
+    transition:
+      transform 220ms var(--ease-paper),
+      box-shadow 220ms var(--ease-paper);
+  }
+
+  @media (hover: hover) {
+    .member-card:hover {
+      box-shadow: 9px 9px 0 0 var(--print-shadow);
+      transform: translate(-4px, -4px);
+    }
+  }
+
+  .member-card:active {
+    box-shadow: 0 0 0 0 var(--print-shadow);
+    transform: translate(5px, 5px);
+  }
+
+  /* Smaller only when the longest word would otherwise be cut in two. */
+  .member-card-name {
+    --name-max: 1.25rem;
+
+    font-size: clamp(1rem, calc(97cqi / var(--name-ems)), var(--name-max));
+    line-height: 1.08;
+
+    @media (min-width: 24rem) {
+      --name-max: 1.5rem;
+    }
+  }
+
+  /* A strip of masking tape with torn ends. */
+  .tape {
+    position: absolute;
+    z-index: 1;
+    width: clamp(3.75rem, 24%, 6.5rem);
+    height: 1.6rem;
+    background: color-mix(
+      in srgb,
+      color-mix(in srgb, var(--color-muted) 26%, var(--color-paper)) 88%,
+      transparent
+    );
+    clip-path: polygon(
+      0 0, 3% 14%, 0.5% 28%, 3.5% 44%, 0 60%, 3% 78%, 0.5% 100%,
+      99% 100%, 97% 84%, 100% 66%, 97.5% 48%, 100% 32%, 97% 16%, 99.5% 0
+    );
+    pointer-events: none;
+  }
+}
+
 /*
- * Display type. Bricolage Grotesque tops out at 800; synthesis stays off so a
- * fallback render never smears a fake bold over it.
+ * The red underline draws itself once, as its heading scrolls in or as the page
+ * opens. It is drawn by default: nobody who has asked for less motion, and no
+ * browser that cannot tie motion to scrolling, ever sees a part of the line
+ * missing.
  */
-.font-display {
-  font-family: var(--font-display);
-  font-weight: 800;
-  font-synthesis: none;
-  letter-spacing: -0.015em;
+@media (prefers-reduced-motion: no-preference) {
+  .squiggle-draw-once {
+    animation: squiggle-draw 700ms cubic-bezier(0.3, 0, 0.2, 1) 250ms both;
+  }
+
+  @supports (animation-timeline: view()) {
+    .squiggle-draw {
+      animation: squiggle-draw linear both;
+      animation-timeline: view();
+      animation-range: entry 10% cover 28%;
+    }
+  }
+}
+
+@keyframes squiggle-draw {
+  from {
+    clip-path: inset(-50% 100% -50% 0);
+  }
+
+  to {
+    clip-path: inset(-50% -2% -50% 0);
+  }
+}
+
+/* Keyboard shortcut past the header, visible only when it has focus. */
+.skip-link {
+  position: fixed;
+  z-index: 100;
+  top: 0.75rem;
+  left: 0.75rem;
+  border: 2px solid var(--color-border);
+  background: var(--color-surface);
+  padding: 0.6rem 1rem;
+  color: var(--color-interactive-blue);
+  font-weight: 700;
+  transform: translateY(-200%);
+}
+
+.skip-link:focus-visible {
+  transform: none;
 }
 
 /* Long-form policy copy keeps one calm rhythm inside the scrapbook shell. */

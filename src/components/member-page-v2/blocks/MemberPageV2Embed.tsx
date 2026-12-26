@@ -1,13 +1,14 @@
+import { ArrowUpRightIcon } from "@/components/icons";
 import type { EmbedBlock } from "@/lib/members/v2/document";
+import { pageForPlayer } from "@/lib/members/v2/embed-address";
+import { displayHostname } from "@/lib/site";
 
-const EMBED_SIZE_CLASSES: Record<EmbedBlock["variant"], string> = {
-  compact: "h-[152px]",
-  standard: "h-[352px]",
-  widescreen: "aspect-video",
-};
+import { MemberPageV2Section } from "./MemberPageV2Section";
+import styles from "./blocks.module.css";
 
 export function MemberPageV2Embed({ block }: { block: EmbedBlock }) {
-  const provider = displayEmbedHostname(block.url);
+  // A player has a page of its own to go to; anything else opens as it is.
+  const page = pageForPlayer(block.url);
   const iframe = (
     <iframe
       src={block.url}
@@ -17,52 +18,40 @@ export function MemberPageV2Embed({ block }: { block: EmbedBlock }) {
       sandbox="allow-forms allow-popups allow-popups-to-escape-sandbox allow-presentation allow-same-origin allow-scripts"
       allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture; web-share"
       allowFullScreen
-      className={`block w-full border-0 ${EMBED_SIZE_CLASSES[block.variant]}`}
+      className={styles.frame}
+      data-embed-variant={block.variant}
     />
   );
 
-  if (!block.showFrame) {
-    return (
-      <section
-        className="min-w-0"
-        aria-label={block.title}
-        data-embed-variant={block.variant}
-        data-embed-frame="hidden"
-      >
-        {iframe}
-      </section>
-    );
-  }
-
   return (
-    <section
-      className="card-tilt min-w-0 border-2 border-ink bg-surface shadow-[4px_4px_0_0_var(--color-ink)]"
-      aria-label={block.title}
+    <MemberPageV2Section
+      block={block}
+      label={block.title}
+      measure={block.variant === "widescreen" ? "medium" : "reading"}
       data-embed-variant={block.variant}
-      data-embed-frame="visible"
+      data-embed-frame={block.showFrame ? "visible" : "hidden"}
     >
-      <div className="flex min-h-11 min-w-0 items-center justify-between gap-3 border-b-2 border-ink px-3 py-2 sm:px-4">
-        <p className="min-w-0 truncate text-xs font-bold tracking-[0.14em] text-muted uppercase">
-          {provider ?? "Embedded content"}
-        </p>
-        <a
-          href={block.url}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex min-h-11 shrink-0 items-center text-xs font-bold tracking-wider text-interactive-blue uppercase underline underline-offset-4"
-        >
-          Open <span aria-hidden="true">&#8599;</span>
-        </a>
-      </div>
-      {iframe}
-    </section>
+      {block.showFrame ? (
+        <div className={`${styles.card} ${styles.embed}`}>
+          <div className={styles.embedBar}>
+            <p className={styles.embedHost}>
+              {page?.service ?? displayHostname(block.url) ?? "Embedded content"}
+            </p>
+            <a
+              href={page?.url ?? block.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={`Open ${block.title} in a new tab`}
+              className={`ink-link ${styles.embedOpen}`}
+            >
+              Open <ArrowUpRightIcon />
+            </a>
+          </div>
+          {iframe}
+        </div>
+      ) : (
+        iframe
+      )}
+    </MemberPageV2Section>
   );
-}
-
-function displayEmbedHostname(url: string): string | null {
-  try {
-    return new URL(url).hostname.replace(/^www\./u, "");
-  } catch {
-    return null;
-  }
 }

@@ -417,7 +417,7 @@ export function PuffdleGame() {
         </nav>
       </div>
 
-      {/* Right Column: Live Interactive ASCII Mascot Companion */}
+      {/* Right Column: Live Interactive Mascot Companion */}
       <div className={styles.sideColumn}>
         <PuffdleMascot
           gameState={gameState}

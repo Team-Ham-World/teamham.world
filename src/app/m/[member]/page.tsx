@@ -1,14 +1,16 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { cache } from "react";
 
+import { ArrowUpRightIcon } from "@/components/icons";
 import { MemberEditor } from "@/components/member-editor";
 import { MemberPageV2View } from "@/components/member-page-v2";
 import { ProjectArtwork, StatusStamp } from "@/components/project-visuals";
 import { SiteFooter } from "@/components/site-footer";
 import { MemberSocialLinks } from "@/components/social-links";
+import { Squiggle } from "@/components/squiggle";
 import { getPublishedMemberPageAssetMetadata } from "@/lib/members/assets/dal";
 import { getMemberPageForViewer } from "@/lib/members/dal";
 import {
@@ -103,6 +105,25 @@ function recordDegradedAssetRender(slug: string): void {
   }
 }
 
+/**
+ * Tints the browser's own bars to match the member's paper. The editor keeps
+ * the site's colour, because there the paper is only the sheet in the middle.
+ */
+export async function generateViewport({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ member: string }>;
+  searchParams: Promise<{ edit?: string | string[] }>;
+}): Promise<Viewport> {
+  const [{ member: slug }, query] = await Promise.all([params, searchParams]);
+  if (!isValidMemberSlug(slug) || query.edit === "1") return {};
+  const published = await readPublishedV2(slug);
+  return published.status === "success"
+    ? { themeColor: published.theme.tokens.paper }
+    : {};
+}
+
 export async function generateMetadata({
   params,
 }: {
@@ -179,26 +200,56 @@ function buildMemberMetadata({
     },
   };
 }
+
 function ShowcasePanel({ showcase }: { showcase: ResolvedShowcase }) {
   return (
-    <section aria-labelledby="showcase-heading" className="mt-16 lg:mt-0">
-      <h2 id="showcase-heading" className="text-xs font-bold tracking-[0.18em] text-muted uppercase">
+    <section aria-labelledby="showcase-heading">
+      <h2 id="showcase-heading" className="font-display text-heading">
         Showcase
       </h2>
-      <article className="card-tilt mt-4 border-2 border-ink bg-surface p-5 shadow-[6px_6px_0_0_var(--color-ink)] sm:p-6">
-        <ProjectArtwork artwork={showcase.artwork} sizes="(min-width: 1024px) 540px, 100vw" />
-        <div className="mt-6 flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
-          <h3 className="font-display text-2xl leading-tight md:text-3xl">{showcase.name}</h3>
-          <StatusStamp status={showcase.status} />
+      <article className="mt-6 grid gap-6 border-2 border-ink bg-surface p-5 shadow-[5px_5px_0_0_var(--print-shadow)] sm:p-8">
+        <ProjectArtwork
+          artwork={showcase.artwork}
+          sizes="(min-width: 1024px) 44rem, 90vw"
+        />
+        <div>
+          <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+            <h3 className="font-display text-heading wrap-anywhere">
+              {showcase.name}
+            </h3>
+            <StatusStamp status={showcase.status} />
+          </div>
+          <p className="mt-2 font-bold text-muted">{showcase.type}</p>
+          <p className="mt-3 max-w-prose leading-relaxed text-muted">
+            {showcase.shortDescription}
+          </p>
+          {showcase.publicUrl || showcase.repository ? (
+            <ul className="mt-5 flex flex-wrap items-center gap-x-6 gap-y-3">
+              {showcase.publicUrl ? (
+                <li>
+                  <a
+                    href={showcase.publicUrl}
+                    rel="noopener noreferrer"
+                    className="btn"
+                  >
+                    Visit <ArrowUpRightIcon />
+                  </a>
+                </li>
+              ) : null}
+              {showcase.repository ? (
+                <li>
+                  <a
+                    href={showcase.repository}
+                    rel="noopener noreferrer"
+                    className="ink-link inline-flex min-h-11 items-center"
+                  >
+                    Source
+                  </a>
+                </li>
+              ) : null}
+            </ul>
+          ) : null}
         </div>
-        <p className="mt-2 text-xs font-bold tracking-[0.18em] text-muted uppercase">{showcase.type}</p>
-        <p className="mt-4 max-w-prose leading-relaxed text-muted">{showcase.shortDescription}</p>
-        {showcase.publicUrl || showcase.repository ? (
-          <ul className="mt-5 flex flex-wrap gap-x-6 gap-y-2 text-sm">
-            {showcase.publicUrl ? <li><a href={showcase.publicUrl} rel="noopener noreferrer" className="inline-flex min-h-11 min-w-11 items-center font-bold text-interactive-blue underline underline-offset-4">Visit</a></li> : null}
-            {showcase.repository ? <li><a href={showcase.repository} rel="noopener noreferrer" className="inline-flex min-h-11 min-w-11 items-center font-bold text-interactive-blue underline underline-offset-4">Source</a></li> : null}
-          </ul>
-        ) : null}
       </article>
     </section>
   );
@@ -207,17 +258,15 @@ function ShowcasePanel({ showcase }: { showcase: ResolvedShowcase }) {
 function WebsiteCallToAction({ website }: { website: string }) {
   const hostname = displayHostname(website);
   return (
-    <div>
-      <a
-        href={website}
-        rel="noopener noreferrer"
-        aria-label={hostname ? `Visit site: ${hostname}` : undefined}
-        className="inline-flex min-h-11 items-center gap-2 border-2 border-ink bg-ink px-6 py-3 text-sm font-bold tracking-wider text-paper uppercase shadow-[4px_4px_0_0_var(--color-muted)] transition-[transform,background-color,color] hover:-translate-y-0.5 hover:bg-surface hover:text-ink active:translate-x-0.5 active:translate-y-0.5"
-      >
-        Visit site <span aria-hidden="true">&#8594;</span>
-      </a>
-      {hostname ? <p className="mt-3 text-xs font-bold tracking-[0.14em] text-muted lowercase">{hostname}</p> : null}
-    </div>
+    <a
+      href={website}
+      rel="noopener noreferrer"
+      aria-label={hostname ? `Visit site: ${hostname}` : undefined}
+      className="btn btn-solid max-w-full"
+    >
+      <span className="truncate">{hostname ?? "Visit site"}</span>
+      <ArrowUpRightIcon />
+    </a>
   );
 }
 
@@ -226,7 +275,7 @@ function MemberLinks({ member }: { member: MemberPublicPage }) {
   if (!member.websiteUrl && !hasSocialLinks) return null;
 
   return (
-    <div className="mt-9 flex flex-wrap items-start gap-4">
+    <div className="mt-7 flex flex-wrap items-center gap-4">
       {member.websiteUrl ? (
         <WebsiteCallToAction website={member.websiteUrl} />
       ) : null}
@@ -256,7 +305,7 @@ function EditPageLink({
       href={isEditing ? "#edit-page" : `${memberPath(member.slug)}?edit=1#edit-page`}
       aria-label={label}
       title={label}
-      className="inline-flex size-11 shrink-0 -rotate-2 items-center justify-center border-2 border-ink bg-surface text-interactive-blue shadow-[3px_3px_0_0_var(--color-ink)] transition-[transform,background-color,color,box-shadow] hover:-translate-y-0.5 hover:rotate-0 hover:bg-interactive-blue hover:text-paper active:translate-x-0.5 active:translate-y-0.5 active:shadow-none"
+      className="btn size-11 shrink-0 p-0"
     >
       <svg
         aria-hidden="true"
@@ -286,19 +335,19 @@ function MemberIdentity({
 }) {
   return (
     <div className="max-w-2xl">
-      <p className="inline-flex -rotate-1 items-center border-2 border-ink bg-surface px-3 py-1 text-[0.7rem] font-bold tracking-[0.18em] text-ink uppercase shadow-[3px_3px_0_0_var(--color-ink)] sm:text-xs">
+      <p className="inline-block -rotate-1 border-2 border-ink bg-surface px-3 py-1 text-[0.8125rem] font-bold tracking-[0.09em] uppercase shadow-[3px_3px_0_0_var(--print-shadow)]">
         HAM member
       </p>
-      <div className="mt-7 flex flex-wrap items-center gap-4">
-        <h1 className="font-display relative block w-fit text-4xl leading-[1.12] break-words sm:text-5xl">
+      <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-4">
+        <h1 className="font-display relative w-fit max-w-full text-title wrap-anywhere">
           {member.displayName}
-          <svg aria-hidden="true" viewBox="0 0 120 8" preserveAspectRatio="none" className="absolute -bottom-2 left-0 h-2 w-full text-decorative-red">
-            <path d="M2 5 C 26 1, 42 8, 64 4 S 100 2, 118 6" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
-          </svg>
+          <Squiggle draw="once" />
         </h1>
         {canEdit ? <EditPageLink member={member} isEditing={isEditing} /> : null}
       </div>
-      {member.blurb ? <p className="mt-8 text-lg leading-relaxed text-muted">{member.blurb}</p> : null}
+      {member.blurb ? (
+        <p className="mt-8 text-lead text-muted">{member.blurb}</p>
+      ) : null}
       <MemberLinks member={member} />
     </div>
   );
@@ -307,7 +356,7 @@ function MemberIdentity({
 function PageShell({ children }: { children: React.ReactNode }) {
   return (
     <>
-      <main className="mx-auto w-full max-w-5xl flex-1 px-5 pt-12 pb-20 sm:px-8 sm:pt-16">
+      <main id="main" className="page-shell flex-1 pt-8 pb-12 sm:pt-12 sm:pb-16">
         {children}
       </main>
       <SiteFooter />
@@ -331,10 +380,13 @@ function OwnerDraftNotice({
   isLive: boolean;
 }) {
   return (
-    <div className="border-2 border-ink bg-surface p-5 shadow-[4px_4px_0_0_var(--color-ink)]">
-      <p className="text-xs font-bold tracking-[0.18em] text-muted uppercase">
+    <section
+      aria-labelledby="owner-tools-title"
+      className="border-2 border-ink bg-surface p-5 shadow-[5px_5px_0_0_var(--print-shadow)] sm:p-7"
+    >
+      <h2 id="owner-tools-title" className="font-display text-heading">
         {isLive ? "Your page" : "Private to you"}
-      </p>
+      </h2>
       <p className="mt-3 max-w-prose leading-relaxed text-muted">
         {isLive
           ? "This page is live and anyone can see it. Open the editor to change it."
@@ -342,11 +394,11 @@ function OwnerDraftNotice({
       </p>
       <Link
         href={`${memberPath(slug)}?edit=1#edit-page`}
-        className="mt-5 inline-flex min-h-11 items-center border-2 border-ink bg-ink px-5 py-3 text-sm font-bold tracking-wider text-paper uppercase shadow-[4px_4px_0_0_var(--color-muted)] transition-[transform,background-color,color] hover:-translate-y-0.5 hover:bg-surface hover:text-ink"
+        className="btn btn-solid mt-6"
       >
         Open the editor
       </Link>
-    </div>
+    </section>
   );
 }
 
@@ -412,12 +464,14 @@ export default async function MemberPage({
         // its own scrolling regions, so the reading column and the footer
         // would only shrink the canvas and add a dead end below it.
         return (
-          <MemberPageEditorMount
-            draft={draft.data}
-            theme={theme}
-            assetMetadata={editorAssets.assetMetadata}
-            initialAssets={editorAssets.assets}
-          />
+          <main id="main">
+            <MemberPageEditorMount
+              draft={draft.data}
+              theme={theme}
+              assetMetadata={editorAssets.assetMetadata}
+              initialAssets={editorAssets.assets}
+            />
+          </main>
         );
       }
     }
@@ -432,7 +486,7 @@ export default async function MemberPage({
     return (
       <PageShell>
         {showcase ? (
-          <div className="lg:grid lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:items-start lg:gap-14">
+          <div className="grid gap-14 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:items-start">
             <MemberIdentity member={viewer.page} canEdit isEditing />
             <ShowcasePanel showcase={showcase} />
           </div>
@@ -474,7 +528,7 @@ export default async function MemberPage({
           assetMetadata={assetMetadataResult.metadata}
         />
         {isOwner ? (
-          <div className="mt-14 border-t-2 border-ink pt-8">
+          <div className="mt-20">
             <OwnerPageTools
               slug={publishedV2.slug}
               editorEnabled={editorEnabled}
@@ -520,7 +574,7 @@ export default async function MemberPage({
     return (
       <PageShell>
         {showcase ? (
-          <div className="lg:grid lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:items-start lg:gap-14">
+          <div className="grid gap-14 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:items-start">
             <MemberIdentity
               member={viewer.page}
               canEdit={isOwner}
@@ -552,7 +606,11 @@ export default async function MemberPage({
           canEdit
           isEditing={isEditingLegacy}
         />
-        {showcase ? <ShowcasePanel showcase={showcase} /> : null}
+        {showcase ? (
+          <div className="mt-14 max-w-3xl">
+            <ShowcasePanel showcase={showcase} />
+          </div>
+        ) : null}
         {isEditingLegacy ? <MemberEditor member={viewer.page} /> : null}
       </PageShell>
     );
@@ -579,16 +637,19 @@ function OwnerPageTools({
 }) {
   if (!editorEnabled) {
     return (
-      <div className="border-2 border-ink bg-surface p-5">
-        <p className="text-xs font-bold tracking-[0.18em] text-muted uppercase">
+      <section
+        aria-labelledby="owner-tools-title"
+        className="border-2 border-ink bg-surface p-5 sm:p-7"
+      >
+        <h2 id="owner-tools-title" className="font-display text-heading">
           Owner tools
-        </p>
+        </h2>
         <p className="mt-3 max-w-prose leading-relaxed text-muted">
           {isLive
             ? "Page editing is paused for a short while. Your page is still live and unchanged, and nothing you have saved is affected."
             : "Page editing is paused for a short while. Your page and its content are unchanged, and nothing you have saved is affected."}
         </p>
-      </div>
+      </section>
     );
   }
   return <OwnerDraftNotice slug={slug} isLive={isLive} />;

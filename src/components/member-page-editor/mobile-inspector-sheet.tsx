@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react";
 
-import { EDITOR_QUIET_CONTROL } from "./editor-controls";
+import { EDITOR_ICON_CONTROL } from "./editor-controls";
 import { CloseIcon } from "./editor-icons";
 
 const FOCUSABLE_SELECTOR = [
@@ -70,17 +70,17 @@ export function MobileInspectorSheet({
   title,
   titleId,
   descriptionId,
-  kicker = "Inspector",
   description = "Changes appear on the page as you type.",
+  flush = false,
   onClose,
   children,
 }: {
   title: string;
   titleId: string;
   descriptionId: string;
-  /** Overline above the title; names which sheet this is. */
-  kicker?: string;
   description?: string;
+  /** The content reaches the sheet's edges and brings its own padding. */
+  flush?: boolean;
   onClose: () => void;
   children: React.ReactNode;
 }) {
@@ -99,7 +99,7 @@ export function MobileInspectorSheet({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-ink/45 xl:hidden"
+      className="fixed inset-0 z-50 bg-ink/35 xl:hidden"
       data-mobile-inspector-backdrop="true"
       onPointerDown={(event) => {
         if (event.target === event.currentTarget) onClose();
@@ -112,11 +112,13 @@ export function MobileInspectorSheet({
         aria-labelledby={titleId}
         aria-describedby={descriptionId}
         data-mobile-inspector-sheet="true"
-        className="fixed inset-x-0 bottom-0 box-border w-full min-w-0 max-w-full overflow-x-hidden overflow-y-auto overscroll-contain border-x-0 border-t-2 border-ink bg-surface p-5 shadow-[0_-8px_0_0_var(--color-ink)] focus:outline-none sm:inset-x-4 sm:bottom-4 sm:w-auto sm:border-2"
+        className="fixed inset-x-0 bottom-0 mx-auto box-border w-full max-w-[40rem] min-w-0 overflow-x-hidden overflow-y-auto overscroll-contain border-t-2 border-ink bg-surface px-5 focus:outline-none sm:bottom-4 sm:border-2 sm:shadow-[6px_6px_0_0_var(--color-ink)]"
         style={{
           maxHeight:
-            "min(78dvh, calc(100dvh - max(1rem, env(safe-area-inset-top))))",
+            "min(76dvh, calc(100dvh - max(1rem, env(safe-area-inset-top))))",
           paddingBottom: "max(1.25rem, env(safe-area-inset-bottom))",
+          // Fields scroll into view between the title bar and a margin below.
+          scrollPaddingTop: "4.75rem",
           scrollPaddingBottom: "max(6rem, env(safe-area-inset-bottom))",
         }}
         onKeyDown={(event) => {
@@ -131,30 +133,29 @@ export function MobileInspectorSheet({
           );
         }}
       >
-        <div className="flex min-w-0 items-start justify-between gap-4 border-b-2 border-ink pb-4">
+        {/* The way out stays in reach however far the form is scrolled. */}
+        <div className="sticky top-0 z-20 -mx-5 flex min-w-0 items-center justify-between gap-4 border-b border-ink/25 bg-surface py-2 pr-3 pl-5">
           <div className="min-w-0">
-            <p className="text-[0.65rem] font-bold tracking-[0.18em] text-muted uppercase">
-              {kicker}
-            </p>
-            <h3 id={titleId} className="font-display mt-1 text-2xl break-words">
+            <h3 id={titleId} className="truncate text-lg font-bold">
               {title}
             </h3>
-            <p id={descriptionId} className="mt-2 text-sm leading-relaxed text-muted">
+            <p id={descriptionId} className="sr-only">
               {description}
             </p>
           </div>
           <button
             ref={closeRef}
             type="button"
-            className={`${EDITOR_QUIET_CONTROL} shrink-0`}
+            className={EDITOR_ICON_CONTROL}
             aria-label={`Close ${title}`}
             onClick={onClose}
           >
             <CloseIcon />
-            <span className="sr-only">Close</span>
           </button>
         </div>
-        <div className="mt-5 min-w-0">{children}</div>
+        <div className={flush ? "-mx-5 min-w-0" : "mt-5 min-w-0"}>
+          {children}
+        </div>
       </div>
     </div>
   );

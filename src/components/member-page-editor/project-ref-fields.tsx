@@ -1,16 +1,12 @@
 "use client";
 
-import { useState } from "react";
-
 import type {
-  MemberImageRef,
   MemberProjectRef,
   MemberProjectStatus,
 } from "@/lib/members/v2/document";
 import { STATUS_LABELS } from "@/data/projects";
 
 import type { EditorAsset } from "./asset-api";
-import { buildReadyImageRef, type ImageUseDraft } from "./asset-model";
 import {
   EDITOR_FIELD_LIMITS,
   EDITOR_PROJECT_STATUSES,
@@ -22,19 +18,14 @@ import {
   withExternalProjectArtwork,
 } from "./block-catalog";
 import {
-  EDITOR_CONTROL,
   EDITOR_HINT,
   EDITOR_LABEL,
-  EDITOR_PRIMARY_CONTROL,
+  FieldError,
   SelectField,
   TextAreaField,
   TextField,
 } from "./editor-controls";
-import {
-  ImageDraftFields,
-  ImageReferenceFields,
-  emptyImageUseDraft,
-} from "./image-fields";
+import { OptionalImageFields } from "./image-fields";
 
 const STATUS_OPTIONS = EDITOR_PROJECT_STATUSES.map((status) => ({
   value: status,
@@ -64,7 +55,7 @@ export function ProjectRefFields({
     <div className="space-y-5">
       <fieldset>
         <legend className={EDITOR_LABEL}>Project source</legend>
-        <div className="mt-3 flex flex-wrap gap-4">
+        <div className="mt-1 flex flex-wrap gap-x-6">
           {(
             [
               { value: "ham", label: "HAM project" },
@@ -95,7 +86,7 @@ export function ProjectRefFields({
                         }),
                   );
                 }}
-                className="size-5"
+                className="size-5 accent-ink"
               />
               {option.label}
             </label>
@@ -145,30 +136,21 @@ function HamProjectFields({
         onChange={onChange}
       />
       {facts ? (
-        <dl className="mt-4 border-2 border-ink bg-paper p-4 text-sm">
-          <div className="flex flex-wrap gap-x-2">
+        <>
+          <dl className="mt-4 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 border-y border-ink/25 py-4 text-sm leading-relaxed">
             <dt className="font-bold">Type</dt>
             <dd className="text-muted">{facts.type}</dd>
-          </div>
-          <div className="mt-2 flex flex-wrap gap-x-2">
             <dt className="font-bold">Status</dt>
             <dd className="text-muted">{STATUS_LABELS[facts.status]}</dd>
-          </div>
-          <div className="mt-2">
-            <dt className="font-bold">Description</dt>
-            <dd className="mt-1 leading-relaxed text-muted">
-              {facts.shortDescription}
-            </dd>
-          </div>
+            <dt className="font-bold">About</dt>
+            <dd className="text-muted">{facts.shortDescription}</dd>
+          </dl>
           <p className={EDITOR_HINT}>
-            These facts come from HAM&apos;s project catalog and stay read-only here.
+            HAM&apos;s project catalog keeps these up to date for you.
           </p>
-        </dl>
+        </>
       ) : (
-        <p className="mt-3 flex items-start gap-2 border-l-4 border-decorative-red pl-2 text-sm font-bold text-ink">
-          <span aria-hidden="true" className="text-decorative-red">&#9888;</span>
-          <span>Pick a project from the current catalog.</span>
-        </p>
+        <FieldError message="Pick a project from the current catalog." />
       )}
     </div>
   );
@@ -279,103 +261,28 @@ function ExternalProjectFields({
         error={repositoryError}
         onChange={(repository) => update({ repository })}
       />
-      <ExternalProjectArtworkFields
-        idPrefix={idPrefix}
-        artwork={project.artwork}
-        assets={assets}
-        onChange={(artwork) =>
-          onChange(withExternalProjectArtwork(project, artwork))
-        }
-      />
-    </div>
-  );
-}
-
-function ExternalProjectArtworkFields({
-  idPrefix,
-  artwork,
-  assets,
-  onChange,
-}: {
-  idPrefix: string;
-  artwork?: MemberImageRef;
-  assets: readonly EditorAsset[];
-  onChange: (artwork: MemberImageRef | null) => void;
-}) {
-  const [adding, setAdding] = useState(false);
-  const [draft, setDraft] = useState<ImageUseDraft>(() => emptyImageUseDraft());
-  const readyArtwork = buildReadyImageRef(draft, assets);
-
-  function resetAddFlow(): void {
-    setAdding(false);
-    setDraft(emptyImageUseDraft());
-  }
-
-  return (
-    <div>
-      <p className={EDITOR_LABEL}>
-        Project artwork
-        <span className="font-normal text-muted"> (optional)</span>
-      </p>
-      <p className={EDITOR_HINT}>
-        Artwork comes from one verified image in this page&apos;s asset library.
-      </p>
-
-      {artwork ? (
-        <div className="mt-3 space-y-5 border-2 border-ink bg-paper p-4">
-          <ImageReferenceFields
-            idPrefix={`${idPrefix}-artwork`}
-            image={artwork}
+      <div>
+        <p className={EDITOR_LABEL}>
+          Project artwork
+          <span className="font-normal text-muted"> (optional)</span>
+        </p>
+        <div className="mt-2">
+          <OptionalImageFields
+            id={`${idPrefix}-artwork`}
+            newId={`${idPrefix}-new-artwork`}
+            image={project.artwork ?? null}
             assets={assets}
-            onChange={onChange}
+            onChange={(artwork) =>
+              onChange(withExternalProjectArtwork(project, artwork))
+            }
+            labels={{
+              add: "Add project artwork",
+              use: "Use as project artwork",
+              remove: "Remove project artwork",
+            }}
           />
-          <button
-            type="button"
-            className={EDITOR_CONTROL}
-            onClick={() => onChange(null)}
-          >
-            Remove project artwork
-          </button>
         </div>
-      ) : adding ? (
-        <div className="mt-3 border-2 border-dashed border-ink bg-paper p-4">
-          <ImageDraftFields
-            idPrefix={`${idPrefix}-new-artwork`}
-            draft={draft}
-            assets={assets}
-            onChange={setDraft}
-          />
-          <div className="mt-5 flex flex-wrap gap-2">
-            <button
-              type="button"
-              className={EDITOR_PRIMARY_CONTROL}
-              disabled={!readyArtwork}
-              onClick={() => {
-                if (!readyArtwork) return;
-                onChange(readyArtwork);
-                resetAddFlow();
-              }}
-            >
-              Use as project artwork
-            </button>
-            <button
-              type="button"
-              className={EDITOR_CONTROL}
-              onClick={resetAddFlow}
-            >
-              Cancel
-            </button>
-          </div>
-        </div>
-      ) : (
-        <button
-          type="button"
-          className={`${EDITOR_CONTROL} mt-3`}
-          onClick={() => setAdding(true)}
-        >
-          Add project artwork
-        </button>
-      )}
+      </div>
     </div>
   );
 }

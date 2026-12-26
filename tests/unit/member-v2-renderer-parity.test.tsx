@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { EditorCanvas } from "@/components/member-page-editor/editor-canvas";
 import {
   MEMBER_PAGE_PUBLIC_IMAGE_SIZES,
+  MEMBER_PAGE_PUBLIC_ROW_COLUMN_SIZES,
   renderMemberPageV2LeafBlock,
 } from "@/components/member-page-v2/blocks/MemberPageV2LeafBlock";
 import { MemberPageV2View } from "@/components/member-page-v2/MemberPageV2View";
@@ -196,6 +197,14 @@ const ALL_BLOCKS: MemberBlock[] = [
     title: "Widescreen video player",
     showFrame: false,
   },
+  {
+    id: "b-facts",
+    type: "facts",
+    variant: "list",
+    items: [{ id: "f-1", label: "Salted plums", value: "Always." }],
+  },
+  { id: "b-divider", type: "divider", variant: "cut" },
+  { id: "b-puff", type: "puff", variant: "asleep", text: "Do not wake." },
 ];
 
 /**
@@ -212,6 +221,9 @@ const FIRST_LANDMARK_BY_BLOCK_TYPE = {
   gallery: "First sketch.",
   calloutQuote: "Currently experimenting with tiny multiplayer games.",
   embed: "Compact audio player",
+  facts: "Salted plums",
+  divider: 'data-divider-variant="cut"',
+  puff: "Do not wake.",
 } satisfies Record<MemberBlock["type"], string>;
 
 /** Document-order landmarks; one per rendered block, unique per page. */
@@ -235,6 +247,9 @@ const ORDERED_LANDMARKS: ReadonlyArray<{ blockId: string; landmark: string }> =
     { blockId: "b-embed-compact", landmark: "Compact audio player" },
     { blockId: "b-embed-standard", landmark: "Standard playlist player" },
     { blockId: "b-embed-widescreen", landmark: "Widescreen video player" },
+    { blockId: "b-facts", landmark: "Salted plums" },
+    { blockId: "b-divider", landmark: 'data-divider-variant="cut"' },
+    { blockId: "b-puff", landmark: "Do not wake." },
   ];
 
 const LANDMARK_BY_BLOCK_ID = new Map(
@@ -368,6 +383,33 @@ describe("shared leaf dispatcher", () => {
     expect(html).not.toContain("srcDoc");
   });
 
+  it("leads from a player to the page it belongs to", () => {
+    const block: Extract<MemberBlock, { type: "embed" }> = {
+      id: "b-embed-youtube",
+      type: "embed",
+      variant: "widescreen",
+      url: "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ",
+      title: "A song",
+      showFrame: true,
+    };
+
+    const html = renderToStaticMarkup(
+      renderMemberPageV2LeafBlock(block, PUBLIC_CONTEXT),
+    );
+    expect(html).toContain(
+      'src="https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ"',
+    );
+    expect(html).toContain('href="https://www.youtube.com/watch?v=dQw4w9WgXcQ"');
+    expect(html).toContain(">YouTube</p>");
+
+    const other = { ...block, url: "https://www.example.com/widget" };
+    const otherHtml = renderToStaticMarkup(
+      renderMemberPageV2LeafBlock(other, PUBLIC_CONTEXT),
+    );
+    expect(otherHtml).toContain('href="https://www.example.com/widget"');
+    expect(otherHtml).toContain(">example.com</p>");
+  });
+
   it("can remove every HAM frame element and leave only the embed", () => {
     const block = ALL_BLOCKS.find(
       (candidate): candidate is Extract<MemberBlock, { type: "embed" }> =>
@@ -381,8 +423,8 @@ describe("shared leaf dispatcher", () => {
     expect(html).toContain('data-embed-frame="hidden"');
     expect(html).toContain("<iframe");
     expect(html).not.toContain("card-tilt");
-    expect(html).not.toContain("Open <span");
-    expect(html).not.toContain("youtube.com</p>");
+    expect(html).not.toContain("in a new tab");
+    expect(html).not.toContain("</p>");
   });
 });
 
@@ -442,15 +484,28 @@ describe("public and editor leaf parity", () => {
   });
 
   it("keeps each path's image sizes hints while sharing everything else", () => {
-    const framedSizes = '(min-width: 1024px) 768px, calc(100vw - 2.5rem)';
-    expect(publicHtml).toContain(
-      "(min-width: 1024px) 960px, (min-width: 640px) calc(100vw - 4rem)",
-    );
-    expect(publicHtml).not.toContain("(min-width: 1280px) 1152px");
-    expect(editorHtml).toContain("(min-width: 1280px) 1152px");
-    expect(editorHtml).not.toContain("(min-width: 1024px) 960px");
-    expect(publicHtml).toContain(`sizes="${framedSizes}"`);
-    expect(editorHtml).toContain(`sizes="${framedSizes}"`);
+    // The canvas has panels beside it, so a picture on it is smaller than the
+    // same picture on the page, and the browser is told so.
+    for (const variant of ["framed", "wide"] as const) {
+      const hintIn = (html: string) =>
+        html
+          .slice(firstIndexOf(html, `data-image-variant="${variant}"`))
+          .match(/ sizes="([^"]*)"/u)?.[1];
+      expect(hintIn(publicHtml)).toBe(MEMBER_PAGE_PUBLIC_IMAGE_SIZES[variant]);
+      expect(hintIn(editorHtml)).toBeDefined();
+      expect(hintIn(editorHtml)).not.toBe(hintIn(publicHtml));
+    }
+
+    // Take the hints and each tree's own wrappers away, and what is left of a
+    // block is the same markup.
+    for (const block of ALL_BLOCKS) {
+      const leaf = renderToStaticMarkup(
+        renderMemberPageV2LeafBlock(block, PUBLIC_CONTEXT),
+      );
+      const bare = (html: string) => html.replace(/ sizes="[^"]*"/gu, "");
+      expect(bare(publicHtml), block.id).toContain(bare(leaf));
+      expect(bare(editorHtml), block.id).toContain(bare(leaf));
+    }
   });
 });
 
@@ -500,6 +555,8 @@ describe("showcase eligibility and body order", () => {
     // `MemberBlock` type (guarded in the parity suite above), so iterating it
     // walks every variant without hand-copying type lists.
     for (const block of ALL_BLOCKS) {
+      // A divider first would have nothing above it to divide.
+      if (block.type === "divider") continue;
       const composition = composeMemberPageV2Layout(
         memberPageDocument([block, note]),
       );
@@ -510,6 +567,21 @@ describe("showcase eligibility and body order", () => {
         block.id,
       ).toEqual([note.id]);
     }
+  });
+
+  it("never puts a divider, or anything under another header, beside the profile", () => {
+    const divider = ALL_BLOCKS.find((block) => block.type === "divider")!;
+    expect(
+      composeMemberPageV2Layout(memberPageDocument([divider, note])),
+    ).toMatchObject({ layout: "blocks", headerSlotBlock: null });
+
+    const poster = memberPageDocument([featured, note]);
+    poster.frame.look = { header: "poster" };
+    expect(composeMemberPageV2Layout(poster)).toMatchObject({
+      layout: "blocks",
+      headerSlotBlock: null,
+      bodyEntries: [featured, note],
+    });
   });
 
   it("never gives a leading row the header slot", () => {
@@ -534,14 +606,13 @@ describe("showcase eligibility and body order", () => {
     ] as const) {
       expect(html, label).toContain('data-member-layout="showcase"');
       expect(html, label).toContain('data-profile-showcase="true"');
-      expect(html, label).toContain("lg:items-center");
-      expect(html, label).not.toContain("lg:items-start");
+      expect(html.match(/data-header-slot="true"/gu), label).toHaveLength(1);
       expect(html, label).toContain('data-featured-project-layout="showcase"');
       expect(html, label).not.toContain(
         'data-featured-project-layout="standard"',
       );
       // The showcase is not repeated in the body underneath it.
-      expect(html.match(/Lantern row/gu), label).toHaveLength(1);
+      expect(html.match(/>Lantern row</gu), label).toHaveLength(1);
       expect(firstIndexOf(html, "Lantern row")).toBeLessThan(
         firstIndexOf(html, "Currently experimenting with tiny multiplayer games."),
       );
@@ -661,12 +732,6 @@ describe("row parity", () => {
       const publicHtml = renderPublic(rowDocument);
       const editorHtml = renderEditor(rowDocument);
 
-      const gridClass = {
-        "1:1": "lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]",
-        "1:2": "lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]",
-        "2:1": "lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]",
-      }[ratio];
-
       for (const [label, html] of [
         ["public", publicHtml],
         ["editor", editorHtml],
@@ -674,9 +739,6 @@ describe("row parity", () => {
         expect(html, `${label} ${ratio}`).toContain(
           `data-member-row-ratio="${ratio}"`,
         );
-        expect(html, `${label} ${ratio}`).toContain(gridClass);
-        expect(html, `${label} ${ratio}`).toContain("grid grid-cols-1 gap-14");
-        expect(html, `${label} ${ratio}`).toContain("lg:items-center");
         expect(firstIndexOf(html, "Origin story")).toBeLessThan(
           firstIndexOf(html, "Right-hand side."),
         );
@@ -753,13 +815,10 @@ describe("row parity", () => {
     const publicHtml = renderPublic(rowDocument);
     const editorHtml = renderEditor(rowDocument);
 
-    expect(publicHtml).toContain(
-      'sizes="(min-width: 1024px) 452px, calc(100vw - 2.5rem)"',
-    );
-    expect(editorHtml).toContain(
-      'sizes="(min-width: 1024px) 426px, calc(100vw - 2.5rem)"',
-    );
-    expect(editorHtml).not.toContain('sizes="(min-width: 1024px) 452px');
+    const publicHint = `sizes="${MEMBER_PAGE_PUBLIC_ROW_COLUMN_SIZES.half}, 92vw"`;
+    expect(publicHtml).toContain(publicHint);
+    expect(editorHtml).not.toContain(publicHint);
+    expect(editorHtml).toContain('sizes="(min-width: 46rem) 33vw, 92vw"');
   });
 
   it("keeps the row out of the showcase slot in both trees", () => {

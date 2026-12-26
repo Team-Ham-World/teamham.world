@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 
 import { describe, expect, it } from "vitest";
@@ -17,20 +17,23 @@ async function readSource(relative: string): Promise<string> {
  * reference to editor code, and the route only reaches the editor through an
  * import taken inside the owner branch.
  */
-describe("public renderer stays independent of the editor", () => {
-  const publicRendererFiles = [
-    "components/member-page-v2/MemberPageV2View.tsx",
-    "components/member-page-v2/blocks/MemberPageV2Body.tsx",
-    "components/member-page-v2/blocks/MemberPageV2RichText.tsx",
-    "components/member-page-v2/blocks/MemberPageV2FeaturedProject.tsx",
-    "components/member-page-v2/blocks/MemberPageV2ProjectList.tsx",
-    "components/member-page-v2/blocks/MemberPageV2AdditionalLinks.tsx",
-    "components/member-page-v2/blocks/MemberPageV2Image.tsx",
-    "components/member-page-v2/blocks/MemberPageV2Gallery.tsx",
-    "components/member-page-v2/blocks/MemberPageV2CalloutQuote.tsx",
-    "components/member-page-v2/blocks/MemberPageV2Embed.tsx",
-    "components/member-page-v2/index.ts",
-  ];
+describe("public renderer stays independent of the editor", async () => {
+  const publicRendererFiles = (
+    await readdir(path.join(SRC, "components/member-page-v2"), {
+      recursive: true,
+    })
+  )
+    .filter((file) => /\.tsx?$/.test(file))
+    .map((file) => `components/member-page-v2/${file}`);
+
+  it("covers the whole renderer", () => {
+    expect(publicRendererFiles).toContain(
+      "components/member-page-v2/MemberPageV2View.tsx",
+    );
+    expect(publicRendererFiles).toContain(
+      "components/member-page-v2/blocks/MemberPageV2Body.tsx",
+    );
+  });
 
   it("has no import of any editor module", async () => {
     for (const file of publicRendererFiles) {
@@ -65,6 +68,23 @@ describe("route reaches the editor only through the owner branch", () => {
 
     expect(source).toContain('import("@/components/member-page-editor/editor-mount")');
     expect(source).toContain('import("@/lib/members/v2/dal")');
+  });
+
+  it("loads the editor's browser files only through the lazy boundary", async () => {
+    const mount = await readSource(
+      "components/member-page-editor/editor-mount.tsx",
+    );
+    const lazy = await readSource(
+      "components/member-page-editor/editor-shell-lazy.tsx",
+    );
+
+    // A static import here would put the whole editor back into the files every
+    // visitor of a member page downloads.
+    expect(mount).not.toContain('from "./editor-shell"');
+    expect(mount).toContain('from "./editor-shell-lazy"');
+    expect(lazy.trimStart().startsWith('"use client"')).toBe(true);
+    expect(lazy).toContain('import("./editor-shell")');
+    expect(lazy.match(/^import(?! type).*"\.\/.*$/gm)).toBeNull();
   });
 
   it("keeps the owner draft read out of the public path", async () => {

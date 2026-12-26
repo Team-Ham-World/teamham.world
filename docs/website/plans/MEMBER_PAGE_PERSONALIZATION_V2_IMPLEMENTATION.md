@@ -578,7 +578,7 @@ Acceptance:
 
 - actual public components render inside the editor canvas;
 - the stored flat order is the public DOM/read order;
-- add/duplicate cannot exceed 12 blocks;
+- add/duplicate cannot exceed the block limit (12 in this plan, 24 since 2026-12-25);
 - adding a required-content block cannot autosave an invalid placeholder document;
 - explicit movement is keyboard/touch/pointer operable without drag;
 - deletion does not delete assets;

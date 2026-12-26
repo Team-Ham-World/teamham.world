@@ -6,28 +6,25 @@ import {
   renderMemberPageV2LeafBlock,
   type MemberPageV2ImageSizes,
   type MemberPageV2Placement,
-  type MemberPageV2RowColumnPx,
+  type MemberPageV2RowColumnSizes,
 } from "@/components/member-page-v2";
 import type { MemberBlock } from "@/lib/members/v2/document";
 
 /**
- * Image `sizes` hints for the workbench viewport: a canvas block is measured
- * against the editor's own width, not the public page's.
+ * Image `sizes` hints for the workbench: the canvas is the window less the
+ * panels beside it, so it is asked for by the share of the window it gets.
  */
 const EDITOR_CANVAS_IMAGE_SIZES: MemberPageV2ImageSizes = {
-  framed: "(min-width: 1024px) 768px, calc(100vw - 2.5rem)",
-  wide: "(min-width: 1280px) 1152px, calc(100vw - 2.5rem)",
+  framed: "(min-width: 80rem) 50vw, 92vw",
+  wide: "(min-width: 80rem) 65vw, 92vw",
+  polaroid: "(min-width: 27rem) 24rem, 88vw",
+  small: "(min-width: 27rem) 24rem, 92vw",
 };
 
-/**
- * Row columns at `lg` inside the editor sheet: `max-w-[62rem]` (992px) less
- * its 2px borders and `px-10` padding leaves 908px of content, minus one
- * `gap-14` gutter, split by the row ratio.
- */
-const EDITOR_ROW_COLUMN_PX: MemberPageV2RowColumnPx = {
-  half: 426,
-  third: 284,
-  "two-thirds": 568,
+const EDITOR_ROW_COLUMN_SIZES: MemberPageV2RowColumnSizes = {
+  half: "(min-width: 46rem) 33vw",
+  third: "(min-width: 55rem) 22vw",
+  "two-thirds": "(min-width: 55rem) 44vw",
 };
 
 /**
@@ -53,7 +50,7 @@ export function CanvasBlock({
     assetMetadata,
     imageSizes: memberPageV2ImageSizesForPlacement(
       EDITOR_CANVAS_IMAGE_SIZES,
-      EDITOR_ROW_COLUMN_PX,
+      EDITOR_ROW_COLUMN_SIZES,
       placement,
     ),
     featuredProjectLayout,

@@ -23,7 +23,7 @@ export const metadata: Metadata = {
 export default function PuffdlePage() {
   return (
     <div className="flex min-h-screen flex-col">
-      <main className="mx-auto w-full max-w-7xl flex-1 px-3 py-4 sm:px-6 sm:py-8 lg:px-8">
+      <main id="main" className="mx-auto w-full max-w-7xl flex-1 px-3 py-4 sm:px-6 sm:py-8 lg:px-8">
         <Link
           href="/puffcade"
           className="mb-4 inline-flex font-bold text-interactive-blue underline decoration-2 underline-offset-4"

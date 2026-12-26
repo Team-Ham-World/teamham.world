@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 
 import { SiteNav } from "@/components/site-nav";
@@ -51,6 +51,11 @@ export const metadata: Metadata = {
   },
 };
 
+/** Tints the browser's own bars to match the paper; member pages set theirs. */
+export const viewport: Viewport = {
+  themeColor: "#f6f1e5",
+};
+
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -62,6 +67,9 @@ export default function RootLayout({
       className={`${display.variable} ${body.variable} h-full`}
     >
       <body className="flex min-h-full flex-col">
+        <a href="#main" className="skip-link">
+          Skip to content
+        </a>
         <SiteNav />
         {children}
       </body>

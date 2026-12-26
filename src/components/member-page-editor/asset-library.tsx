@@ -2,17 +2,15 @@
 
 import { useState, type Dispatch, type SetStateAction } from "react";
 
+import { WarningIcon } from "@/components/icons";
 import { MAX_READY_ASSETS } from "@/lib/members/v2/limits";
 
 import {
   MemberAssetApiError,
-  allocateMemberPageAsset,
   deleteMemberPageAsset,
   finalizeMemberPageAsset,
   listMemberPageAssets,
-  putMemberPageAsset,
   type EditorAsset,
-  type MemberAssetAllocation,
 } from "./asset-api";
 import {
   canUploadReadyAsset,
@@ -21,48 +19,40 @@ import {
   upsertEditorAsset,
 } from "./asset-model";
 import {
-  EDITOR_HINT,
-  EDITOR_INPUT,
-  EDITOR_QUIET_CONTROL,
-} from "./editor-controls";
+  assetErrorMessage,
+  newUploadJob,
+  uploadMemberImage,
+  type MemberUploadInterrupted,
+  type MemberUploadJob,
+} from "./asset-upload";
 import {
-  MemberImageNormalizationError,
-  normalizeMemberImage,
-  type NormalizedMemberImage,
-} from "./image-normalization";
-import { formatMimeType } from "./image-fields";
+  EDITOR_CONTROL,
+  EDITOR_HINT,
+  EDITOR_ICON_CONTROL,
+} from "./editor-controls";
+import { TrashIcon } from "./editor-icons";
+import { Thumbnail, UploadButton } from "./image-fields";
 
-interface UploadRecovery {
-  source: Blob;
-  fileName: string;
-  normalized?: NormalizedMemberImage;
-  allocation?: MemberAssetAllocation;
-  resumeAt: "normalize" | "allocate" | "put" | "finalize";
-}
-
+/** Every picture that belongs to this page, whether or not it is on it. */
 export function AssetLibrary({
   slug,
   assets,
   referencedAssetIds,
   onAssetsChange,
   confirmDelete = defaultConfirmDelete,
-  layout = "inline",
 }: {
   slug: string;
   assets: readonly EditorAsset[];
   referencedAssetIds: ReadonlySet<string>;
   onAssetsChange: Dispatch<SetStateAction<EditorAsset[]>>;
   confirmDelete?: (message: string) => boolean;
-  /** `rail` drops the panel frame and stacks for the narrow tool rail. */
-  layout?: "inline" | "rail";
 }) {
-  const rail = layout === "rail";
   const [refreshing, setRefreshing] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [busyAssetId, setBusyAssetId] = useState<string | null>(null);
-  const [message, setMessage] = useState(() => assetLibraryMessage(assets));
+  const [message, setMessage] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [failedUpload, setFailedUpload] = useState<UploadRecovery | null>(null);
+  const [failedUpload, setFailedUpload] = useState<MemberUploadJob | null>(null);
   const readyCount = readyAssetCount(assets);
   const pendingCount = assets.length - readyCount;
   const atQuota = !canUploadReadyAsset(assets);
@@ -73,100 +63,44 @@ export function AssetLibrary({
     try {
       const latest = await listMemberPageAssets(slug);
       onAssetsChange(latest);
+      const ready = readyAssetCount(latest);
       setMessage(
         latest.length === 0
-          ? "The asset library is empty."
-          : `Asset library refreshed. ${readyAssetCount(latest)} ready, ${latest.length - readyAssetCount(latest)} pending.`,
+          ? "The library is empty."
+          : `Library refreshed. ${ready} ready, ${latest.length - ready} pending.`,
       );
     } catch (refreshError) {
-      setError(errorMessage(refreshError));
-      setMessage("Asset library refresh failed.");
+      setError(assetErrorMessage(refreshError));
+      setMessage("The library could not be refreshed.");
     } finally {
       setRefreshing(false);
     }
   }
 
-  async function runUpload(recovery: UploadRecovery): Promise<void> {
+  async function runUpload(job: MemberUploadJob): Promise<void> {
     if (atQuota) {
       setError(
         `This page already has ${MAX_READY_ASSETS} ready images. Delete an unused image before uploading another.`,
       );
-      setMessage("Upload blocked by the ready-image quota.");
       return;
     }
 
     setUploading(true);
     setError(null);
     setFailedUpload(null);
-    let current = recovery;
     try {
-      let normalized = current.normalized;
-      if (!normalized || current.resumeAt === "normalize") {
-        setMessage(`Preparing ${current.fileName} in the browser…`);
-        normalized = await normalizeMemberImage(current.source);
-        current = { ...current, normalized, allocation: undefined, resumeAt: "allocate" };
-      }
-
-      let allocation = current.allocation;
-      if (
-        !allocation ||
-        current.resumeAt === "allocate" ||
-        Date.parse(allocation.expiresAt) <= Date.now()
-      ) {
-        setMessage(`Reserving storage for ${current.fileName}…`);
-        allocation = await allocateMemberPageAsset({
-          slug,
-          mimeType: normalized.mimeType,
-          byteSize: normalized.blob.size,
-        });
-        const pending: EditorAsset = {
-          assetId: allocation.assetId,
-          status: "pending",
-          mimeType: null,
-          width: null,
-          height: null,
-          createdAt: new Date().toISOString(),
-          readyAt: null,
-          verifiedAt: null,
-          pendingExpiresAt: allocation.expiresAt,
-        };
-        onAssetsChange((currentAssets) =>
-          upsertEditorAsset(currentAssets, pending),
-        );
-        current = { ...current, allocation, resumeAt: "put" };
-      }
-
-      if (current.resumeAt === "put") {
-        setMessage(`Uploading the prepared copy of ${current.fileName}…`);
-        await putMemberPageAsset(allocation, normalized.blob);
-        current = { ...current, allocation, resumeAt: "finalize" };
-      }
-
-      setMessage(`Checking ${current.fileName} before it becomes ready…`);
-      const finalized = await finalizeMemberPageAsset(slug, allocation.assetId);
-      onAssetsChange((currentAssets) => {
-        const previous = currentAssets.find(
-          (asset) => asset.assetId === finalized.assetId,
-        );
-        return upsertEditorAsset(
-          currentAssets,
-          finalizedAssetToEditorAsset(finalized, previous),
-        );
+      const ready = await uploadMemberImage(job, {
+        slug,
+        onAssetsChange,
+        onProgress: setMessage,
       });
-      setMessage(
-        `${current.fileName} is ready at ${finalized.width} × ${finalized.height}.`,
-      );
-    } catch (uploadError) {
-      const restartAllocation =
-        uploadError instanceof MemberAssetApiError &&
-        (uploadError.code === "invalid_asset" || uploadError.code === "not_found");
-      const retry = restartAllocation
-        ? { ...current, allocation: undefined, resumeAt: "allocate" as const }
-        : current;
-      setFailedUpload(retry);
-      setError(errorMessage(uploadError));
-      setMessage(`${current.fileName} is not ready yet.`);
-      if (restartAllocation) void refresh();
+      setMessage(`${job.fileName} is ready at ${ready.width} × ${ready.height}.`);
+    } catch (reason) {
+      const stopped = reason as MemberUploadInterrupted;
+      setFailedUpload(stopped.job);
+      setError(stopped.message);
+      setMessage(`${job.fileName} is not ready yet.`);
+      if (stopped.reservationLost) void refresh();
     } finally {
       setUploading(false);
     }
@@ -191,7 +125,7 @@ export function AssetLibrary({
         `The image is ready at ${finalized.width} × ${finalized.height}.`,
       );
     } catch (pendingError) {
-      setError(errorMessage(pendingError));
+      setError(assetErrorMessage(pendingError));
       setMessage("The pending upload could not become ready.");
       if (
         pendingError instanceof MemberAssetApiError &&
@@ -223,7 +157,7 @@ export function AssetLibrary({
       // MemberAssetApiError builds asset_referenced copy from the server's
       // reference classification (draft / published / both), so the plain
       // message already names the last published snapshot when relevant.
-      setError(errorMessage(deleteError));
+      setError(assetErrorMessage(deleteError));
       setMessage("The stored image was not deleted.");
     } finally {
       setBusyAssetId(null);
@@ -231,224 +165,123 @@ export function AssetLibrary({
   }
 
   return (
-    <section
-      aria-labelledby="asset-library-heading"
-      data-asset-library-layout={rail ? "rail" : "inline"}
-      className={
-        rail
-          ? "min-w-0 p-3"
-          : "mt-8 border-2 border-ink bg-surface p-5 shadow-[4px_4px_0_0_var(--color-ink)]"
-      }
-    >
-      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-        <div className="min-w-0">
-          <p className="text-xs font-bold tracking-[0.18em] text-muted uppercase">
-            Page images
-          </p>
-          <h3
-            id="asset-library-heading"
-            className={rail ? "sr-only" : "font-display mt-1 text-2xl"}
-          >
-            Asset library
-          </h3>
-        </div>
-        <div className="shrink-0 border border-ink/45 bg-paper px-2 py-1 text-xs font-bold">
-          {readyCount} / {MAX_READY_ASSETS} ready
-          {pendingCount > 0 ? ` \u00b7 ${pendingCount} pending` : ""}
-        </div>
+    <section aria-labelledby="asset-library-heading" className="min-w-0 p-4">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <h3 id="asset-library-heading" className="text-base font-bold">
+          Your pictures
+        </h3>
+        <p className="text-sm text-muted">
+          {readyCount} of {MAX_READY_ASSETS}
+          {pendingCount > 0 ? `, ${pendingCount} pending` : ""}
+        </p>
       </div>
-
-      <p className={`${EDITOR_HINT} ${rail ? "text-xs" : "max-w-prose"}`}>
-        Images are prepared in this browser, stripped of source metadata, and
-        verified before they can appear on your page.
+      <p className={EDITOR_HINT}>
+        JPEG, PNG, WebP or AVIF, up to 5 MB. Large pictures are made smaller and
+        hidden data such as the place they were taken is removed before they
+        leave this device.
       </p>
 
-      <div
-        className={
-          rail
-            ? "mt-4 grid gap-3"
-            : "mt-5 grid gap-4 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end"
-        }
-      >
-        <div>
-          <label htmlFor="asset-library-upload" className="text-sm font-bold text-ink">
-            Upload an image
-          </label>
-          <input
-            id="asset-library-upload"
-            type="file"
-            accept="image/jpeg,image/png,image/webp,image/avif"
-            disabled={uploading || refreshing || atQuota}
-            className={`${EDITOR_INPUT} text-sm file:mr-3 file:min-h-11 file:border-0 file:border-r-2 file:border-ink file:bg-ink file:px-4 file:font-bold file:text-paper disabled:cursor-not-allowed disabled:text-muted`}
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              event.target.value = "";
-              if (!file) return;
-              void runUpload({
-                source: file,
-                fileName: file.name || "Selected image",
-                resumeAt: "normalize",
-              });
-            }}
-          />
-          <p className={`${EDITOR_HINT} ${rail ? "text-xs" : ""}`}>
-            JPEG, PNG, WebP, or AVIF. The prepared file must be 5 MB or less;
-            large dimensions are reduced to at most 4000 pixels per side.
-          </p>
-        </div>
+      <div className="mt-4 flex flex-wrap gap-2">
+        <UploadButton
+          id="asset-library-upload"
+          disabled={uploading || refreshing || atQuota}
+          className="flex-1"
+          onFile={(file) => void runUpload(newUploadJob(file))}
+        >
+          Upload an image
+        </UploadButton>
         <button
           type="button"
-          className={`${EDITOR_QUIET_CONTROL} ${rail ? "w-full" : ""}`}
+          className={EDITOR_CONTROL}
           disabled={refreshing || uploading}
           onClick={() => void refresh()}
         >
-          {refreshing ? "Refreshing\u2026" : "Refresh library"}
+          {refreshing ? "Refreshing…" : "Refresh"}
         </button>
       </div>
 
-      {failedUpload ? (
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-2 border-decorative-red bg-paper p-3">
-          <p className="text-sm font-bold text-ink">
-            {failedUpload.fileName} did not finish.
-          </p>
-          <button
-            type="button"
-            className={EDITOR_QUIET_CONTROL}
-            disabled={uploading}
-            onClick={() => void runUpload(failedUpload)}
-          >
-            Retry upload
-          </button>
-        </div>
-      ) : null}
-
-      <p aria-live="polite" role="status" className="mt-4 text-sm font-bold text-ink">
-        {message}
+      <p aria-live="polite" role="status" className="text-sm text-ink">
+        {message ? <span className="mt-3 block">{message}</span> : null}
       </p>
       {error ? (
-        <p role="alert" className="mt-2 flex items-start gap-2 border-l-4 border-decorative-red pl-2 text-sm font-bold text-ink">
-          <span aria-hidden="true" className="text-decorative-red">&#9888;</span>
+        <p
+          role="alert"
+          className="mt-2 flex items-start gap-2 text-sm font-bold text-ink"
+        >
+          <WarningIcon className="mt-px size-5 text-decorative-red" />
           <span>{error}</span>
         </p>
       ) : null}
+      {failedUpload ? (
+        <button
+          type="button"
+          className={`${EDITOR_CONTROL} mt-3 w-full`}
+          disabled={uploading}
+          onClick={() => void runUpload(failedUpload)}
+        >
+          Retry upload of {failedUpload.fileName}
+        </button>
+      ) : null}
 
       {assets.length === 0 ? (
-        <p className="mt-4 border-2 border-dashed border-muted bg-paper p-4 text-sm leading-relaxed text-muted">
-          No stored images yet. Upload one here, then choose it for a portrait,
-          project artwork, image block, or gallery.
+        <p className="mt-5 border border-dashed border-ink/55 p-4 text-sm leading-relaxed text-muted">
+          Nothing here yet. Pictures you upload can be your portrait, your
+          cover, artwork for a project, or part of a gallery.
         </p>
       ) : (
-        <ul
-          className={`mt-4 grid gap-3 ${
-            rail ? "grid-cols-2" : "sm:grid-cols-2 xl:grid-cols-3"
-          }`}
-        >
-          {assets.map((asset) => (
-            <li
-              key={asset.assetId}
-              className="min-w-0 border border-ink/45 bg-paper p-2"
-            >
-              {asset.status === "ready" ? (
-                <>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={`/member-assets/${asset.assetId}`}
-                    alt=""
-                    width={asset.width}
-                    height={asset.height}
-                    className="aspect-[4/3] w-full border border-ink/45 bg-surface object-cover"
+        <ul className="mt-5 grid grid-cols-[repeat(auto-fill,minmax(7rem,1fr))] gap-3">
+          {assets.map((asset, index) => (
+            <li key={asset.assetId} className="min-w-0">
+              <div className="relative">
+                {asset.status === "ready" ? (
+                  <Thumbnail
+                    asset={asset}
+                    className="aspect-[4/3] w-full border border-ink/45"
                   />
-                  <p
-                    className={`mt-2 font-bold tracking-[0.14em] text-ink uppercase ${
-                      rail ? "text-[0.6rem]" : "text-[0.65rem]"
-                    }`}
-                  >
-                    Ready &#183; verified
+                ) : (
+                  <p className="grid aspect-[4/3] w-full place-items-center border border-dashed border-ink/55 p-2 text-center text-xs leading-snug text-muted">
+                    Not checked yet
                   </p>
-                  <p className="mt-1 truncate text-xs text-muted">
-                    {asset.width} &#215; {asset.height} &#183; {formatMimeType(asset.mimeType)}
-                  </p>
-                  {asset.verifiedAt && !rail ? (
-                    <p className="mt-1 text-xs text-muted">
-                      Verified {formatTimestamp(asset.verifiedAt)}
-                    </p>
-                  ) : null}
-                </>
-              ) : (
-                <div className="flex aspect-[4/3] items-center justify-center border border-dashed border-muted bg-surface p-2 text-center">
-                  <div>
-                    <p className="text-[0.65rem] font-bold tracking-[0.14em] text-ink uppercase">
-                      Pending
-                    </p>
-                    <p className="mt-1 text-xs leading-relaxed text-muted">
-                      Not selectable until verification finishes.
-                    </p>
-                  </div>
-                </div>
-              )}
-
-              {referencedAssetIds.has(asset.assetId) ? (
-                <p className="mt-2 text-xs font-bold text-ink">Used in this draft</p>
-              ) : null}
-
-              <div className="mt-2 flex flex-wrap gap-2">
-                {asset.status === "pending" ? (
-                  <button
-                    type="button"
-                    className={`${EDITOR_QUIET_CONTROL} w-full text-xs`}
-                    disabled={busyAssetId !== null}
-                    onClick={() => void retryPending(asset.assetId)}
-                  >
-                    {busyAssetId === asset.assetId ? "Checking\u2026" : "Retry check"}
-                  </button>
+                )}
+                {/* A picture in use cannot be deleted, so it says so instead. */}
+                {referencedAssetIds.has(asset.assetId) ? (
+                  <span className="absolute bottom-0 left-0 bg-ink px-1.5 py-0.5 text-xs font-bold text-paper">
+                    On your page
+                  </span>
                 ) : null}
+              </div>
+              <div className="mt-1 flex items-center justify-between gap-1">
+                <span className="min-w-0 truncate text-xs text-muted">
+                  {asset.status === "ready"
+                    ? `${asset.width} × ${asset.height}`
+                    : "Pending"}
+                </span>
                 <button
                   type="button"
-                  aria-label="Delete stored image"
-                  className={`${EDITOR_QUIET_CONTROL} w-full text-xs`}
+                  aria-label={`Delete stored image ${index + 1}`}
+                  className={`${EDITOR_ICON_CONTROL} border-transparent bg-transparent`}
                   disabled={busyAssetId !== null}
                   onClick={() => void removeAsset(asset)}
                 >
-                  {busyAssetId === asset.assetId
-                    ? "Working\u2026"
-                    : rail
-                      ? "Delete"
-                      : "Delete stored image"}
+                  <TrashIcon />
                 </button>
               </div>
+              {asset.status === "pending" ? (
+                <button
+                  type="button"
+                  className={`${EDITOR_CONTROL} w-full`}
+                  disabled={busyAssetId !== null}
+                  onClick={() => void retryPending(asset.assetId)}
+                >
+                  {busyAssetId === asset.assetId ? "Checking…" : "Retry check"}
+                </button>
+              ) : null}
             </li>
           ))}
         </ul>
       )}
     </section>
   );
-}
-
-function errorMessage(error: unknown): string {
-  if (
-    error instanceof MemberAssetApiError ||
-    error instanceof MemberImageNormalizationError
-  ) {
-    return error.message;
-  }
-  return "The image operation did not finish. Your page is unchanged; try again.";
-}
-
-function assetLibraryMessage(assets: readonly EditorAsset[]): string {
-  if (assets.length === 0) return "The asset library is empty.";
-  const ready = readyAssetCount(assets);
-  return `Asset library loaded. ${ready} ready, ${assets.length - ready} pending.`;
-}
-
-function formatTimestamp(value: string): string {
-  try {
-    return new Intl.DateTimeFormat(undefined, {
-      dateStyle: "medium",
-      timeStyle: "short",
-    }).format(new Date(value));
-  } catch {
-    return "recently";
-  }
 }
 
 function defaultConfirmDelete(message: string): boolean {

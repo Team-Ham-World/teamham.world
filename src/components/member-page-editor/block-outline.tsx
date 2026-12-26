@@ -1,33 +1,40 @@
 "use client";
 
+import { WarningIcon } from "@/components/icons";
 import type { MemberBlock, MemberPageDocumentV2 } from "@/lib/members/v2/document";
 import { analyzeMemberPageEntries } from "@/lib/members/v2/member-page-entries";
 import { MAX_BLOCKS } from "@/lib/members/v2/limits";
 
+import { hamProjectFacts } from "./block-catalog";
+import { DIVIDER_LOOKS } from "./block-looks";
 import { blockTypeLabel } from "./document-ops";
 import { EDITOR_PRIMARY_CONTROL } from "./editor-controls";
-import { BlockTypeIcon, GripIcon, PersonIcon, PlusIcon } from "./editor-icons";
+import {
+  BlockTypeIcon,
+  LayoutIcon,
+  PersonIcon,
+  PlusIcon,
+} from "./editor-icons";
 import { MEMBER_ROW_ENTRY_LABEL } from "./editor-canvas";
 
+/** The chosen row is printed the other way round: light on dark. */
 const ROW =
-  "flex w-full min-h-11 min-w-0 items-center gap-3 border-l-4 py-2 pr-3 pl-3 text-left transition-[background-color,border-color] focus-visible:outline-3 focus-visible:-outline-offset-2 focus-visible:outline-interactive-blue hover:bg-paper motion-reduce:transition-none";
+  "group/row flex w-full min-h-13 min-w-0 items-center gap-3 px-4 py-2 text-left transition-colors focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-interactive-blue hover:bg-paper aria-pressed:bg-ink aria-pressed:hover:bg-ink aria-pressed:text-paper";
 
-const ROW_CHILD = `${ROW} pl-10`;
+const ROW_CHILD = `${ROW} pl-11`;
 
-function selectedRow(selected: boolean, invalid: boolean): string {
-  if (selected) return "border-l-interactive-blue bg-paper";
-  if (invalid) return "border-l-decorative-red";
-  return "border-l-transparent";
-}
+const ROW_QUIET = "text-muted group-aria-pressed/row:text-paper";
 
 /** First words of a block, so two blocks of one type stay distinguishable. */
 export function blockOutlineSummary(block: MemberBlock): string {
+  if ("heading" in block && block.heading) return block.heading;
   switch (block.type) {
     case "richText":
       return firstText(block.content) ?? "Empty";
     case "featuredProject":
       return block.project.kind === "ham"
-        ? block.project.projectSlug
+        ? (hamProjectFacts(block.project.projectSlug)?.name ??
+            block.project.projectSlug)
         : block.project.name;
     case "projectList":
       return `${block.projects.length} project${block.projects.length === 1 ? "" : "s"}`;
@@ -45,6 +52,12 @@ export function blockOutlineSummary(block: MemberBlock): string {
       } catch {
         return block.title;
       }
+    case "facts":
+      return block.items.map((item) => item.label).join(", ");
+    case "divider":
+      return DIVIDER_LOOKS.find((look) => look.value === block.variant)!.label;
+    case "puff":
+      return block.text ?? "Standing by";
   }
 }
 
@@ -82,21 +95,24 @@ function BlockOutlineButton({
       type="button"
       aria-pressed={selected}
       aria-current={selected ? "true" : undefined}
-      className={`${className ?? ROW} ${selectedRow(selected, invalid)}`}
+      className={className ?? ROW}
       onClick={(event) => onSelectBlock(block.id, event.currentTarget)}
     >
       <span
         aria-hidden="true"
-        className="w-4 shrink-0 text-right text-xs font-bold text-muted tabular-nums"
+        className={`w-4 shrink-0 text-right text-xs font-bold tabular-nums ${ROW_QUIET}`}
       >
         {position}
       </span>
-      <BlockTypeIcon type={block.type} className="size-4 shrink-0 text-muted" />
+      <BlockTypeIcon
+        type={block.type}
+        className={`size-4.5 shrink-0 ${ROW_QUIET}`}
+      />
       <span className="min-w-0 flex-1">
         <span className="block truncate text-sm font-bold">
           {blockTypeLabel(block.type)}
         </span>
-        <span className="block truncate text-xs text-muted">
+        <span className={`block truncate text-[0.8125rem] ${ROW_QUIET}`}>
           {blockOutlineSummary(block)}
         </span>
       </span>
@@ -138,15 +154,19 @@ export function BlockOutline({
               type="button"
               aria-pressed={frameSelected}
               aria-current={frameSelected ? "true" : undefined}
-              className={`${ROW} ${selectedRow(frameSelected, frameInvalid)}`}
+              className={ROW}
               onClick={(event) => onSelectFrame(event.currentTarget)}
             >
-              <PersonIcon className="size-4 shrink-0 text-muted" />
+              <PersonIcon
+                className={`ml-7 size-4.5 shrink-0 ${ROW_QUIET}`}
+              />
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-bold">
                   Profile header
                 </span>
-                <span className="block truncate text-xs text-muted">
+                <span
+                  className={`block truncate text-[0.8125rem] ${ROW_QUIET}`}
+                >
                   {document.frame.displayName}
                 </span>
               </span>
@@ -174,13 +194,13 @@ export function BlockOutline({
             return (
               <li key={descriptor.key}>
                 <div
-                  className="flex min-h-11 min-w-0 items-center gap-3 py-2 pr-3 pl-3"
+                  className="flex min-h-11 min-w-0 items-center gap-3 px-4 pt-2"
                   aria-hidden="true"
                 >
                   <span className="w-4 shrink-0 text-right text-xs font-bold text-muted tabular-nums">
                     {position}
                   </span>
-                  <GripIcon className="size-4 shrink-0 text-muted" />
+                  <LayoutIcon className="size-4.5 shrink-0 text-muted" />
                   <span className="min-w-0 flex-1 truncate text-sm font-bold">
                     {MEMBER_ROW_ENTRY_LABEL}
                   </span>
@@ -205,13 +225,13 @@ export function BlockOutline({
         </ol>
 
         {document.blocks.length === 0 ? (
-          <p className="m-3 border-2 border-dashed border-muted p-4 text-sm leading-relaxed text-muted">
+          <p className="m-4 border border-dashed border-ink/55 p-4 text-sm leading-relaxed text-muted">
             No blocks yet. Add one and it appears on the page straight away.
           </p>
         ) : null}
       </div>
 
-      <div className="border-t-2 border-ink p-3">
+      <div className="shrink-0 border-t border-ink/25 p-4">
         <button
           type="button"
           disabled={!canAddBlock}
@@ -221,7 +241,7 @@ export function BlockOutline({
           <PlusIcon />
           Add a block
         </button>
-        <p className="mt-2 text-xs text-muted">
+        <p className="mt-3 text-[0.8125rem] text-muted">
           {analysis.leafCount} of {MAX_BLOCKS} blocks used
         </p>
       </div>
@@ -231,8 +251,8 @@ export function BlockOutline({
 
 function RowFlag() {
   return (
-    <span className="inline-flex shrink-0 items-center gap-1 border border-decorative-red px-1.5 py-0.5 text-[0.6rem] font-bold tracking-[0.1em] text-ink uppercase">
-      <span aria-hidden="true">&#9888;</span>
+    <span className="inline-flex shrink-0 items-center gap-1 border border-decorative-red bg-surface px-1.5 py-0.5 text-xs font-bold text-ink">
+      <WarningIcon className="size-3.5 text-decorative-red" />
       Fix
     </span>
   );

@@ -107,6 +107,7 @@ export function controlIdForError(
   const base = `block-${block.id}`;
 
   if (path[0] === "variant") return `${base}-variant`;
+  if (path[0] === "heading") return `${base}-heading`;
 
   switch (block.type) {
     case "richText":
@@ -155,6 +156,18 @@ export function controlIdForError(
       if (path[0] === "title") return `${base}-title`;
       if (path[0] === "showFrame") return `${base}-show-frame`;
       return `${base}-variant`;
+    case "facts": {
+      if (path[0] !== "items" || typeof path[1] !== "number") return null;
+      const item = block.items[path[1]];
+      const field = path[2];
+      return item && ["label", "value"].includes(String(field))
+        ? `${base}-item-${item.id}-${String(field)}`
+        : null;
+    }
+    case "divider":
+      return `${base}-variant`;
+    case "puff":
+      return path[0] === "text" ? `${base}-text` : `${base}-variant`;
   }
 }
 
@@ -162,6 +175,8 @@ function frameControlId(path: readonly (string | number)[]): string | null {
   switch (path[0]) {
     case "displayName":
       return "frame-display-name";
+    case "tag":
+      return "frame-tag";
     case "summary":
       return "frame-summary";
     case "websiteUrl":
@@ -239,6 +254,12 @@ function frameFieldLabel(path: readonly (string | number)[]): string {
   switch (path[1]) {
     case "displayName":
       return "Display name";
+    case "tag":
+      return "Stamp";
+    case "cover":
+      return "Cover picture";
+    case "look":
+      return "Design";
     case "summary":
       return "Short introduction";
     case "websiteUrl":

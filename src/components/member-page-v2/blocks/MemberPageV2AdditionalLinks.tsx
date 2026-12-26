@@ -1,67 +1,102 @@
+import { ArrowUpRightIcon } from "@/components/icons";
 import type { AdditionalLinksBlock } from "@/lib/members/v2/document";
+import { displayHostname } from "@/lib/site";
 
-interface MemberPageV2AdditionalLinksProps {
-  block: AdditionalLinksBlock;
-}
+import { MemberPageV2Section } from "./MemberPageV2Section";
+import styles from "./blocks.module.css";
 
 export function MemberPageV2AdditionalLinks({
   block,
-}: MemberPageV2AdditionalLinksProps) {
+}: Readonly<{ block: AdditionalLinksBlock }>) {
   return (
-    <section aria-labelledby={`links-${block.id}`}>
-      <h2
-        id={`links-${block.id}`}
-        className="text-xs font-bold tracking-[0.18em] text-muted uppercase"
-      >
-        Links
-      </h2>
-
-      {block.variant === "list" ? (
-        <ul className="mt-4 space-y-4">
-          {block.links.map((link) => (
-            <li key={link.id}>
-              <a
-                href={link.url}
-                rel="noopener noreferrer"
-                className="inline-flex min-h-11 min-w-11 items-center font-bold text-interactive-blue underline underline-offset-4"
-              >
-                {link.label}
-              </a>
-              {link.description ? (
-                <p className="mt-1 text-sm leading-relaxed text-muted">
-                  {link.description}
-                </p>
-              ) : null}
-            </li>
-          ))}
-        </ul>
+    <MemberPageV2Section
+      block={block}
+      measure={block.variant === "cards" ? undefined : "reading"}
+      data-links-variant={block.variant}
+    >
+      {block.variant === "buttons" ? (
+        <ButtonLinks links={block.links} />
       ) : (
-        <ul className="mt-4 flex flex-wrap gap-4">
-          {block.links.map((link) => (
-            <li key={link.id} className="max-w-full">
-              <a
-                href={link.url}
-                rel="noopener noreferrer"
-                aria-describedby={
-                  link.description ? `link-desc-${link.id}` : undefined
-                }
-                className="inline-flex min-h-11 items-center gap-2 border-2 border-ink bg-surface px-5 py-3 text-sm font-bold tracking-wider text-ink uppercase shadow-[4px_4px_0_0_var(--color-ink)] transition-[transform,background-color,color] hover:-translate-y-0.5 hover:bg-ink hover:text-paper active:translate-x-0.5 active:translate-y-0.5 active:shadow-none"
-              >
+        <WholeRowLinks links={block.links} cards={block.variant === "cards"} />
+      )}
+    </MemberPageV2Section>
+  );
+}
+
+type Links = AdditionalLinksBlock["links"];
+
+function ButtonLinks({ links }: Readonly<{ links: Links }>) {
+  return (
+    <ul className={styles.linkButtons}>
+      {links.map((link) => (
+        <li key={link.id}>
+          <a
+            href={link.url}
+            rel="noopener noreferrer"
+            aria-describedby={
+              link.description ? `link-desc-${link.id}` : undefined
+            }
+            className="btn max-w-full wrap-anywhere"
+          >
+            {link.label}
+            <ArrowUpRightIcon />
+          </a>
+          {link.description ? (
+            <p id={`link-desc-${link.id}`}>{link.description}</p>
+          ) : null}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/**
+ * The whole row or card is the link, so it is easy to hit; only the label
+ * names it, and the rest describes it.
+ */
+function WholeRowLinks({
+  links,
+  cards,
+}: Readonly<{ links: Links; cards: boolean }>) {
+  return (
+    <ul className={cards ? styles.linkCards : styles.linkList}>
+      {links.map((link) => {
+        const hostname = displayHostname(link.url);
+        return (
+          <li key={link.id}>
+            <a
+              href={link.url}
+              rel="noopener noreferrer"
+              aria-labelledby={`link-${link.id}`}
+              aria-describedby={`link-desc-${link.id}`}
+              className={
+                cards ? `${styles.card} ${styles.linkCard}` : styles.linkRow
+              }
+            >
+              <span id={`link-${link.id}`} className={styles.linkLabel}>
                 {link.label}
-                <span aria-hidden="true">&#8594;</span>
-              </a>
-              {link.description ? (
-                <p
-                  id={`link-desc-${link.id}`}
-                  className="mt-2 max-w-xs text-sm leading-relaxed text-muted"
+              </span>
+              <ArrowUpRightIcon className={styles.linkArrow} />
+              {cards || link.description ? (
+                <span
+                  id={link.description ? `link-desc-${link.id}` : undefined}
+                  className={styles.linkWords}
                 >
                   {link.description}
-                </p>
+                </span>
               ) : null}
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
+              {hostname && (cards || !link.description) ? (
+                <span
+                  id={link.description ? undefined : `link-desc-${link.id}`}
+                  className={styles.linkHost}
+                >
+                  {hostname}
+                </span>
+              ) : null}
+            </a>
+          </li>
+        );
+      })}
+    </ul>
   );
 }

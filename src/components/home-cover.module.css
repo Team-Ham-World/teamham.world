@@ -1,0 +1,398 @@
+/*
+ * The front cover, in two shapes.
+ *
+ * Upright (phones, tablets held upright, narrow windows): the words, then a
+ * sheet of ink across the whole page with Puff on it.
+ *
+ * Wide: one composition for the whole window. Everything in it is a multiple of
+ * `--u`, a hundredth of its height, so nothing ever has to be re-arranged.
+ */
+
+.cover {
+  --left: max(var(--page-gutter), calc((100% - var(--page-max)) / 2));
+
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  min-height: calc(100svh - var(--nav-height));
+  flex-direction: column;
+  /* Sideways only: the H reaches up beside the header. */
+  overflow-x: clip;
+  /* Quick taps are for Puff. Two fingers still zoom. */
+  touch-action: manipulation;
+}
+
+.headline {
+  position: relative;
+  z-index: 1;
+  padding-inline: var(--left);
+  /* As big as "is a group of friends" can be in one line. */
+  font-size: clamp(1.8rem, min(9.3vw, 2.2rem + 4.2vw), 6rem);
+  line-height: 0.98;
+  letter-spacing: -0.035em;
+}
+
+.mark {
+  position: relative;
+  display: block;
+  /* The tall stroke of the H stands beside the header's links. */
+  margin-top: -0.9rem;
+}
+
+.drawing,
+.over {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.sentence {
+  display: block;
+  margin-top: 0.34em;
+}
+
+.actions {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.9rem;
+  margin-top: clamp(1.4rem, 3.4svh, 2.25rem);
+  padding-inline: var(--left);
+}
+
+.slip,
+.sheet {
+  display: none;
+}
+
+/* The rest of the window, and never less than a good look at her. On a short
+   phone that is a little more than the rest, which leaves her eyes in view and
+   her feet to scroll to. */
+.stand {
+  position: relative;
+  min-height: 17.5rem;
+  flex: 1 1 auto;
+  margin-top: 1rem;
+}
+
+/* Measures the stand, so that she fills whichever side of it is shorter. It is
+   an element of its own because Chromium takes the height of a stretched flex
+   item for zero. */
+.room {
+  position: absolute;
+  display: grid;
+  align-items: end;
+  container-type: size;
+  inset: 0;
+  justify-items: center;
+}
+
+.stand::before {
+  position: absolute;
+  z-index: -1;
+  background: var(--color-ink);
+  clip-path: polygon(0 5%, 41% 0, 100% 6%, 100% 96%, 46% 100%, 0 95%);
+  content: "";
+  inset: 15% 0 1.9rem;
+}
+
+.puff {
+  position: relative;
+  width: min(98cqw, 105cqh);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  cursor: grab;
+  /* Stroke her sideways; the page still scrolls up and down. */
+  touch-action: pan-y pinch-zoom;
+}
+
+.puff:active {
+  cursor: grabbing;
+}
+
+.still {
+  width: 100%;
+}
+
+.puff[data-puff-live] > .still {
+  visibility: hidden;
+}
+
+/* Up over the header and down into the next section, because a bang does not
+   stop where the cover does. */
+.stage {
+  position: absolute;
+  z-index: 2;
+  overflow: hidden;
+  inset: calc(-1 * var(--nav-height)) 0 -36vw;
+}
+
+@media (min-width: 30rem) {
+  .actions {
+    gap: 1.1rem;
+  }
+}
+
+/* A tablet held upright has room next to the buttons: she stands there, and so
+   much bigger. */
+@media (min-width: 46rem) {
+  .room {
+    inset: -7.25rem 1.5vw 0 0;
+    justify-items: end;
+  }
+}
+
+/* Two buttons side by side on every phone. */
+@media (max-width: 29.99rem) {
+  .actions {
+    flex-wrap: nowrap;
+  }
+
+  .actions > * {
+    flex: 1 1 auto;
+    gap: 0.5rem;
+    padding-inline: 0.7rem;
+    white-space: nowrap;
+    font-size: 1rem;
+  }
+}
+
+@media (max-width: 24.3rem) {
+  .actions {
+    gap: 0.75rem;
+  }
+
+  .actions > * {
+    padding-inline: 0.35rem;
+    font-size: clamp(0.8125rem, 4.4vw, 1rem);
+  }
+
+  .actions svg {
+    display: none;
+  }
+}
+
+@media (min-width: 40rem) and (min-aspect-ratio: 11 / 10) {
+  .cover {
+    --u: min(1svh, 100vw / 156, 0.64rem);
+    --mark: calc(107 * var(--u));
+    --mark-top: calc(5 * var(--u));
+    --edge: calc(var(--left) + 82 * var(--u));
+
+    display: block;
+    height: calc(100 * var(--u));
+    min-height: 0;
+  }
+
+  .headline {
+    padding: var(--mark-top) 0 0 var(--left);
+    font-size: calc(8.2 * var(--u));
+  }
+
+  .mark {
+    width: var(--mark);
+    margin-top: 0;
+  }
+
+  .sentence {
+    max-width: calc(78 * var(--u));
+    margin-top: calc(4 * var(--u));
+  }
+
+  .actions {
+    flex-wrap: nowrap;
+    margin-top: calc(4.6 * var(--u));
+    padding-right: 0;
+  }
+
+  .actions > * {
+    min-height: max(3.25rem, 5.7 * var(--u));
+    padding-inline: 1.4em;
+    font-size: max(1.05rem, 1.8 * var(--u));
+  }
+
+  .sheet,
+  .slip {
+    position: absolute;
+    display: block;
+    inset: 0;
+    pointer-events: none;
+  }
+
+  .sheet {
+    z-index: 1;
+    background: var(--color-ink);
+    color: var(--color-paper);
+    clip-path: polygon(
+      calc(var(--edge) + 5.6 * var(--u)) 0,
+      100% 0,
+      100% 86.4%,
+      calc(var(--edge) + 43 * var(--u)) 89.6%,
+      calc(var(--edge) + 1.8 * var(--u)) 85.7%,
+      var(--edge) 46.6%
+    );
+  }
+
+  /* A second sheet that lies not quite under the first. */
+  .slip {
+    background: var(--color-decorative-red);
+    clip-path: polygon(
+      calc(var(--edge) + 3.4 * var(--u)) 0,
+      100% 0,
+      100% 88.2%,
+      calc(var(--edge) + 41 * var(--u)) 90.4%,
+      calc(var(--edge) + 0.9 * var(--u)) 87.2%,
+      calc(var(--edge) - 1.3 * var(--u)) 48%
+    );
+  }
+
+  .over {
+    position: absolute;
+    top: var(--mark-top);
+    left: var(--left);
+    width: var(--mark);
+  }
+
+  .stamp {
+    position: absolute;
+    top: calc(var(--nav-height) + 3.6 * var(--u));
+    right: var(--left);
+    border: 2px solid currentColor;
+    padding: 0.45rem 0.8rem;
+    font-size: 0.8125rem;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    line-height: 1.35;
+    text-align: center;
+    text-transform: uppercase;
+    white-space: nowrap;
+    transform: rotate(3deg);
+    box-shadow:
+      0 0 0 2px var(--color-ink),
+      0 0 0 4px var(--color-paper);
+  }
+
+  .stand {
+    position: absolute;
+    z-index: 1;
+    top: calc(25.6 * var(--u));
+    right: 0;
+    left: var(--edge);
+    display: grid;
+    min-height: 0;
+    margin: 0;
+    justify-items: center;
+  }
+
+  .room {
+    display: contents;
+  }
+
+  .stand::before {
+    content: none;
+  }
+
+  .puff {
+    width: calc(71 * var(--u));
+  }
+
+  /* The header lies over the cover here. */
+  .stage {
+    inset: 0 0 calc(-26 * var(--u));
+  }
+}
+
+/* A phone on its side: smaller buttons, and no room for the stamp. */
+@media (min-width: 40rem) and (min-aspect-ratio: 11 / 10) and (max-height: 34rem) {
+  .actions > * {
+    min-height: 2.75rem;
+    padding: 0.4rem 0.9rem;
+    font-size: 0.95rem;
+  }
+
+  .actions svg {
+    display: none;
+  }
+}
+
+@media (max-width: 63.99rem), (max-height: 34rem) {
+  .stamp {
+    display: none;
+  }
+}
+
+/* When Puff bursts, the bang goes through everything on the cover. The live
+   Puff only sets the attribute where motion is welcome. */
+.cover[data-puff-bang] {
+  /* A finger that goes sideways through the fluff is not a swipe. */
+  touch-action: pan-y pinch-zoom;
+}
+
+/* Both halves of the mark, as one. */
+.cover[data-puff-bang] :is(.mark, .over) {
+  animation: jolt 700ms linear;
+}
+
+.cover[data-puff-bang] .sentence {
+  animation: jolt 660ms linear 20ms;
+}
+
+.cover[data-puff-bang] .actions {
+  animation: jolt 620ms linear 40ms;
+}
+
+.cover[data-puff-bang] .stamp {
+  animation: knock 1100ms linear;
+}
+
+@keyframes jolt {
+  8% {
+    transform: translate(-0.9rem, -0.3rem) rotate(-0.7deg);
+  }
+
+  22% {
+    transform: translate(0.5rem, 0.2rem) rotate(0.4deg);
+  }
+
+  38% {
+    transform: translate(-0.3rem, -0.1rem) rotate(-0.22deg);
+  }
+
+  56% {
+    transform: translate(0.14rem, 0) rotate(0.1deg);
+  }
+
+  76% {
+    transform: translate(-0.05rem, 0) rotate(-0.04deg);
+  }
+}
+
+/* It hangs loose, so it swings for longer. */
+@keyframes knock {
+  0%,
+  100% {
+    transform: rotate(3deg);
+  }
+
+  8% {
+    transform: translate(0.5rem, -0.7rem) rotate(-9deg);
+  }
+
+  26% {
+    transform: translate(-0.15rem, 0.15rem) rotate(9deg);
+  }
+
+  46% {
+    transform: rotate(-1deg);
+  }
+
+  64% {
+    transform: rotate(5deg);
+  }
+
+  82% {
+    transform: rotate(2.2deg);
+  }
+}

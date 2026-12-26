@@ -1,3 +1,6 @@
+import type { MemberPageLook } from "@/lib/members/v2/look";
+import type { PuffStillId } from "@/lib/puff/poses";
+
 export const MEMBER_PAGE_DOCUMENT_SCHEMA_VERSION = 2 as const;
 
 export const MEMBER_THEME_IDS = [
@@ -5,6 +8,16 @@ export const MEMBER_THEME_IDS = [
   "newsprint",
   "blueprint",
   "riso",
+  "gallery",
+  "postcard",
+  "sunday",
+  "ledger",
+  "airmail",
+  "kraft",
+  "carbon",
+  "chalkboard",
+  "cyanotype",
+  "midnight",
 ] as const;
 
 export type MemberThemeId = (typeof MEMBER_THEME_IDS)[number];
@@ -122,33 +135,61 @@ export interface RichTextDoc {
   content: RichTextBlockNode[];
 }
 
-export interface RichTextBlock {
+/**
+ * What every block may carry besides its own content.
+ *
+ * `heading` is the title above the block. Leaving it out keeps the block's own
+ * default ("Gallery", "Links"…, or nothing for blocks that never had one).
+ * `null` removes a default title, so it is only valid on blocks that have one.
+ */
+export interface MemberBlockBase {
   id: string;
+  heading?: string | null;
+}
+
+export const RICH_TEXT_VARIANTS = [
+  "plain",
+  "card",
+  "columns",
+  "notebook",
+] as const;
+export type RichTextVariant = (typeof RICH_TEXT_VARIANTS)[number];
+
+export interface RichTextBlock extends MemberBlockBase {
   type: "richText";
+  /** Plain text on the page is the default and is never stored. */
+  variant?: Exclude<RichTextVariant, "plain">;
   content: RichTextDoc;
 }
 
-export interface FeaturedProjectBlock {
-  id: string;
+export const FEATURED_PROJECT_VARIANTS = [
+  "card",
+  "artwork-first",
+  "spread",
+] as const;
+
+export interface FeaturedProjectBlock extends MemberBlockBase {
   type: "featuredProject";
-  variant: "card" | "artwork-first";
+  variant: (typeof FEATURED_PROJECT_VARIANTS)[number];
   project: MemberProjectRef;
 }
 
-export interface ProjectListBlock {
-  id: string;
+export const PROJECT_LIST_VARIANTS = ["stacked", "compact", "grid"] as const;
+
+export interface ProjectListBlock extends MemberBlockBase {
   type: "projectList";
-  variant: "stacked" | "compact";
+  variant: (typeof PROJECT_LIST_VARIANTS)[number];
   projects: Array<{
     id: string;
     project: MemberProjectRef;
   }>;
 }
 
-export interface AdditionalLinksBlock {
-  id: string;
+export const ADDITIONAL_LINKS_VARIANTS = ["list", "buttons", "cards"] as const;
+
+export interface AdditionalLinksBlock extends MemberBlockBase {
   type: "additionalLinks";
-  variant: "list" | "buttons";
+  variant: (typeof ADDITIONAL_LINKS_VARIANTS)[number];
   links: Array<{
     id: string;
     label: string;
@@ -157,18 +198,25 @@ export interface AdditionalLinksBlock {
   }>;
 }
 
-export interface ImageBlock {
-  id: string;
+export const IMAGE_VARIANTS = ["framed", "wide", "polaroid", "small"] as const;
+
+export interface ImageBlock extends MemberBlockBase {
   type: "image";
-  variant: "framed" | "wide";
+  variant: (typeof IMAGE_VARIANTS)[number];
   image: MemberImageRef;
   caption: string | null;
 }
 
-export interface GalleryBlock {
-  id: string;
+export const GALLERY_VARIANTS = [
+  "grid",
+  "strip",
+  "collage",
+  "polaroids",
+] as const;
+
+export interface GalleryBlock extends MemberBlockBase {
   type: "gallery";
-  variant: "grid" | "strip";
+  variant: (typeof GALLERY_VARIANTS)[number];
   items: Array<{
     id: string;
     image: MemberImageRef;
@@ -176,21 +224,70 @@ export interface GalleryBlock {
   }>;
 }
 
-export interface CalloutQuoteBlock {
-  id: string;
+export const CALLOUT_QUOTE_VARIANTS = [
+  "note",
+  "quote",
+  "sticky",
+  "banner",
+  "pull",
+] as const;
+export type CalloutQuoteVariant = (typeof CALLOUT_QUOTE_VARIANTS)[number];
+
+/** The looks that quote somebody, and so may say who. */
+export const ATTRIBUTABLE_CALLOUT_VARIANTS = [
+  "quote",
+  "pull",
+] as const satisfies readonly CalloutQuoteVariant[];
+
+export function calloutTakesAttribution(variant: CalloutQuoteVariant): boolean {
+  return (ATTRIBUTABLE_CALLOUT_VARIANTS as readonly string[]).includes(variant);
+}
+
+export interface CalloutQuoteBlock extends MemberBlockBase {
   type: "calloutQuote";
-  variant: "note" | "quote";
+  variant: CalloutQuoteVariant;
   text: string;
   attribution: string | null;
 }
 
-export interface EmbedBlock {
-  id: string;
+export const EMBED_VARIANTS = ["compact", "standard", "widescreen"] as const;
+
+export interface EmbedBlock extends MemberBlockBase {
   type: "embed";
-  variant: "compact" | "standard" | "widescreen";
+  variant: (typeof EMBED_VARIANTS)[number];
   url: string;
   title: string;
   showFrame: boolean;
+}
+
+export const FACTS_VARIANTS = ["list", "tickets", "ranked"] as const;
+
+/** Short pairs: a label, and usually something to say about it. */
+export interface FactsBlock extends MemberBlockBase {
+  type: "facts";
+  variant: (typeof FACTS_VARIANTS)[number];
+  items: Array<{
+    id: string;
+    label: string;
+    value: string | null;
+  }>;
+}
+
+export const DIVIDER_VARIANTS = ["squiggle", "cut", "stars", "rule"] as const;
+
+/** A pause between two parts of a page. It never carries a title. */
+export interface DividerBlock {
+  id: string;
+  type: "divider";
+  variant: (typeof DIVIDER_VARIANTS)[number];
+}
+
+/** Puff, standing on the page, with something to say if the member likes. */
+export interface PuffBlock {
+  id: string;
+  type: "puff";
+  variant: PuffStillId;
+  text: string | null;
 }
 
 export type MemberBlock =
@@ -201,7 +298,40 @@ export type MemberBlock =
   | ImageBlock
   | GalleryBlock
   | CalloutQuoteBlock
-  | EmbedBlock;
+  | EmbedBlock
+  | FactsBlock
+  | DividerBlock
+  | PuffBlock;
+
+export type MemberBlockType = MemberBlock["type"];
+
+/** Blocks that may carry a title of their own. */
+export type HeadedMemberBlock = Exclude<MemberBlock, DividerBlock | PuffBlock>;
+
+export function memberBlockTakesHeading(
+  block: MemberBlock,
+): block is HeadedMemberBlock {
+  return block.type !== "divider" && block.type !== "puff";
+}
+
+/**
+ * The title a block shows when the member has not written one. Blocks missing
+ * from this map show no title until they are given one.
+ */
+export const MEMBER_BLOCK_DEFAULT_HEADINGS = {
+  featuredProject: "Featured project",
+  projectList: "Projects",
+  additionalLinks: "Links",
+  gallery: "Gallery",
+} as const satisfies Partial<Record<MemberBlockType, string>>;
+
+export function memberBlockDefaultHeading(type: MemberBlockType): string | null {
+  return Object.hasOwn(MEMBER_BLOCK_DEFAULT_HEADINGS, type)
+    ? MEMBER_BLOCK_DEFAULT_HEADINGS[
+        type as keyof typeof MEMBER_BLOCK_DEFAULT_HEADINGS
+      ]
+    : null;
+}
 
 export const MEMBER_BLOCK_ROW_RATIOS = ["1:1", "1:2", "2:1"] as const;
 
@@ -225,7 +355,15 @@ export interface MemberPageFrameV2 {
     id: MemberThemeId;
     accentId: string;
   };
+  /** The words on the little stamp above the name. Absent: "HAM member". */
+  tag?: string;
+  /** The wide picture of the `banner` header; invalid with any other header. */
+  cover?: MemberImageRef;
+  /** Absent when every choice is the default. */
+  look?: MemberPageLook;
 }
+
+export const MEMBER_DEFAULT_TAG = "HAM member";
 
 export interface MemberPageDocumentV2 {
   schemaVersion: typeof MEMBER_PAGE_DOCUMENT_SCHEMA_VERSION;

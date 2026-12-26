@@ -312,8 +312,6 @@ const sections: LegalSection[] = [
 export default function PrivacyPage() {
   return (
     <LegalDocument
-      documentCode="HAM / PRIVACY"
-      eyebrow="Your data, plainly"
       title="Privacy Policy"
       summary="We collect the minimum needed to run member access, public profiles, and HAM games—and we explain the edges here."
       lastUpdated={LAST_UPDATED}

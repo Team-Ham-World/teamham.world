@@ -344,7 +344,7 @@
 }
 
 /* ==========================================================================
-   LIVE ASCII MASCOT COMPANION CARD & STAGE
+   LIVE MASCOT COMPANION CARD & STAGE
    ========================================================================== */
 
 .companionCard {
@@ -424,7 +424,7 @@
   animation: pulse-red 1s infinite;
 }
 
-/* ASCII Rendering Viewport Stage */
+/* Where Puff stands */
 .mascotStage {
   position: relative;
   height: 240px;
@@ -444,26 +444,12 @@
   outline-offset: 2px;
 }
 
-.asciiLayerInk,
-.asciiLayerAccent {
-  position: absolute;
-  margin: 0;
-  font-family: var(--font-mono);
-  font-size: 9px;
-  line-height: 7.2px;
-  font-weight: 700;
-  letter-spacing: 0;
-  white-space: pre;
+.mascotCanvas {
+  width: 212px;
+  height: 212px;
+  /* Leaves the line under her feet to the hint. */
+  margin-bottom: 20px;
   pointer-events: none;
-  transform: translateY(-2px);
-}
-
-.asciiLayerInk {
-  color: var(--color-ink);
-}
-
-.asciiLayerAccent {
-  color: var(--color-decorative-red);
 }
 
 .particleCanvas {
@@ -479,11 +465,10 @@
   bottom: 6px;
   right: 8px;
   font-family: var(--font-mono);
-  font-size: 0.62rem;
+  font-size: 0.75rem;
   font-weight: 800;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.04em;
   color: var(--color-muted);
-  opacity: 0.75;
   pointer-events: none;
 }
 

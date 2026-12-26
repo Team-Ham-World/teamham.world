@@ -161,7 +161,7 @@ export function ProjectArtwork({
   }
 
   return (
-    <div className="relative aspect-video w-full border-2 border-ink bg-surface">
+    <div className="print-frame aspect-video w-full">
       {artwork.remote ? (
         // The hostname is member-controlled, so bypassing Next's image proxy
         // avoids turning the optimizer into an unrestricted remote fetcher.
@@ -172,7 +172,7 @@ export function ProjectArtwork({
           loading="lazy"
           decoding="async"
           referrerPolicy="no-referrer"
-          className="absolute inset-0 size-full object-cover"
+          className="absolute -inset-px size-[calc(100%+2px)] max-w-none object-cover"
         />
       ) : (
         <Image
@@ -180,7 +180,7 @@ export function ProjectArtwork({
           alt={artwork.alt}
           fill
           sizes={sizes}
-          className="object-cover"
+          className="scale-[1.004] object-cover"
         />
       )}
     </div>

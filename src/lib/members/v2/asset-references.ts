@@ -13,6 +13,7 @@ export function extractMemberPageAssetIds(doc: MemberPageDocumentV2): string[] {
   };
 
   if (doc.frame.portrait) assetIds.add(doc.frame.portrait.assetId);
+  if (doc.frame.cover) assetIds.add(doc.frame.cover.assetId);
 
   for (const leaf of analyzeMemberPageEntries(doc.blocks).leaves) {
     switch (leaf.block.type) {
@@ -32,6 +33,9 @@ export function extractMemberPageAssetIds(doc: MemberPageDocumentV2): string[] {
       case "additionalLinks":
       case "calloutQuote":
       case "embed":
+      case "facts":
+      case "divider":
+      case "puff":
         break;
     }
   }

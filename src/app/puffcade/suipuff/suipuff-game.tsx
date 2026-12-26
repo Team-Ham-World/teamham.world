@@ -3,14 +3,14 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import type { PuffPose } from "@/lib/puff/model";
+import type { PuffPose, PuffView } from "@/lib/puff/draw";
 import {
   advancePuffRenderClock,
   getPuffRenderProfile,
   type PuffRenderCadence,
   type PuffRenderPhase,
 } from "@/lib/puff/performance";
-import { renderPuff, type PuffView } from "@/lib/puff/render";
+import { SPRITE_MIDDLE, SPRITE_RADII, puffSprite } from "@/lib/puff/sprite";
 import {
   SUIPUFF_EVENT,
   SUIPUFF_MERGE_POP_SECONDS,
@@ -60,7 +60,7 @@ interface Palette {
 
 interface SuipuffAtlas {
   palette: Palette;
-  /** One pre-rendered ASCII Puff per tier, each with its own pose. */
+  /** One Puff per tier, drawn ahead, each with its own pose. */
   tiers: HTMLCanvasElement[];
   /** "+N" score pops keyed by their point value — baked, never live text. */
   popGlyphs: Record<number, HTMLCanvasElement>;
@@ -87,34 +87,29 @@ const DROP_KEYS = new Set(["Space", "Enter"]);
 const MONO = "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
 
 /*
- * Tier sprites: rows ≈ 0.8·cols at a 4×5 px cell gives a grid aspect of ~1,
- * so renderPuff frames the model in a 1.33-unit half-height box. The coat
- * (radius ≈0.9 world units) then covers ≈0.68 of the sprite's width — the
- * per-radius draw factor and vertical centre below encode that framing so the
- * drawn sprite tracks the physics circle exactly.
+ * The game thinks in circles and she is wider than tall, with feet below and
+ * ears on top. At this size her outline crosses the circle's: a pile of them
+ * touches without gaps and without a face disappearing.
  */
-const SPRITE_CELL_W = 4;
-const SPRITE_CELL_H = 5;
-const SPRITE_DRAW_PER_RADIUS = 2.95;
-const SPRITE_CENTER_FRAC = 0.4246;
+const SPRITE_DRAW_PER_RADIUS = 0.88 * SPRITE_RADII;
 
-const TIER_SPRITE_VIEWS: { pose: PuffPose; view: PuffView }[] = [
+const TIER_POSES: { pose: PuffPose; view: PuffView }[] = [
   // Toner Speck — perky and looking up at the drop.
-  { pose: { time: 1.2, bob: 0, squash: -0.08, blink: 1, gazeX: 0.08, gazeY: 0.06 }, view: { yaw: 0.5, pitch: -0.1 } },
+  { pose: { bob: 0, squash: -0.08, blink: 1, gazeX: 0.03, gazeY: 0.05 }, view: { yaw: 0.3, pitch: -0.14 } },
   // Pufflet — glancing off to one side.
-  { pose: { time: 1.9, bob: 0, squash: 0, blink: 1, gazeX: -0.06, gazeY: 0.02 }, view: { yaw: -0.42, pitch: 0.08 } },
-  // Puffling — already a little chubby.
-  { pose: { time: 2.6, bob: 0, squash: 0.1, blink: 1, gazeX: 0.04, gazeY: -0.03 }, view: { yaw: 0.26, pitch: 0.14 } },
+  { pose: { bob: 0, squash: 0, blink: 1, gazeX: -0.05, gazeY: 0.02 }, view: { yaw: -0.42, pitch: 0.04 } },
+  // Puffling — already a little chubby, and pleased about it.
+  { pose: { bob: 0, squash: 0.1, blink: 0, lids: "smile" }, view: { yaw: 0.12, pitch: 0.04 } },
   // Puff — the canonical mascot pose.
-  { pose: { time: 1.2, bob: 0, squash: 0, blink: 1, gazeX: 0.045, gazeY: 0 }, view: { yaw: 0.42, pitch: 0 } },
+  { pose: { bob: 0, squash: 0, blink: 1, gazeX: 0.045, gazeY: 0 }, view: { yaw: 0.36, pitch: 0 } },
   // Big Puff — settling into its size.
-  { pose: { time: 3.3, bob: 0, squash: 0.16, blink: 1, gazeX: -0.04, gazeY: 0.04 }, view: { yaw: -0.3, pitch: -0.06 } },
-  // Mega Puff — heavy-lidded and heavy-set.
-  { pose: { time: 4.0, bob: 0, squash: 0.2, blink: 0.9, gazeX: 0.07, gazeY: -0.05 }, view: { yaw: 0.62, pitch: 0.06 } },
+  { pose: { bob: 0, squash: 0.12, blink: 1, gazeX: -0.04, gazeY: 0.03 }, view: { yaw: -0.3, pitch: -0.04 } },
+  // Mega Puff — sound asleep.
+  { pose: { bob: 0, squash: 0.18, blink: 0 }, view: { yaw: 0.16, pitch: 0.08 } },
   // Giga Puff — a real armful.
-  { pose: { time: 4.7, bob: 0, squash: 0.24, blink: 1, gazeX: -0.08, gazeY: 0.03 }, view: { yaw: -0.58, pitch: 0.12 } },
+  { pose: { bob: 0, squash: 0.16, blink: 1, gazeX: -0.06, gazeY: 0.03 }, view: { yaw: -0.4, pitch: 0.06 } },
   // THE PUFF — facing the player head-on.
-  { pose: { time: 5.4, bob: 0, squash: 0.3, blink: 1, gazeX: 0, gazeY: -0.06 }, view: { yaw: 0.05, pitch: -0.12 } },
+  { pose: { bob: 0, squash: 0.12, blink: 1, gazeX: 0, gazeY: 0.01 }, view: { yaw: 0.02, pitch: 0 } },
 ];
 
 /** Every "+N" a merge can award: the triangular scores plus the jackpot. */
@@ -136,31 +131,14 @@ function readPalette(): Palette {
   };
 }
 
-/** Bigger tiers get finer ASCII grids — more Puff, more characters. */
-function makeTierSprite(palette: Palette, tier: number): HTMLCanvasElement {
-  const baseRadius = SUIPUFF_TIER_RADII[tier];
-  const cols = Math.max(16, Math.min(140, Math.round(baseRadius * 1.14)));
-  const rows = Math.max(14, Math.round(cols * 0.8));
-  const { pose, view } = TIER_SPRITE_VIEWS[tier];
-  const frame = renderPuff(cols, rows, SPRITE_CELL_W / SPRITE_CELL_H, pose, view);
-
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.ceil(cols * SPRITE_CELL_W);
-  canvas.height = Math.ceil(rows * SPRITE_CELL_H);
-  const context = canvas.getContext("2d");
-  if (!context) return canvas;
-
-  context.font = `700 5.4px ${MONO}`;
-  context.textBaseline = "top";
-  context.fillStyle = palette.ink;
-  for (const [row, line] of frame.ink.split("\n").entries()) {
-    context.fillText(line, 0, row * SPRITE_CELL_H);
-  }
-  context.fillStyle = palette.red;
-  for (const [row, line] of frame.accent.split("\n").entries()) {
-    context.fillText(line, 0, row * SPRITE_CELL_H);
-  }
-  return canvas;
+/** Bigger tiers get a finer coat: a bigger Puff has more hair, not thicker. */
+function makeTierSprite(tier: number): HTMLCanvasElement {
+  const { pose, view } = TIER_POSES[tier]!;
+  return puffSprite(
+    SUIPUFF_TIER_RADII[tier]! * SPRITE_DRAW_PER_RADIUS,
+    pose,
+    view,
+  );
 }
 
 function makePopGlyph(palette: Palette, score: number): HTMLCanvasElement {
@@ -236,7 +214,7 @@ function buildSuipuffAtlas(): SuipuffAtlas {
   return {
     palette,
     tiers: Array.from({ length: SUIPUFF_TIER_COUNT }, (_, tier) =>
-      makeTierSprite(palette, tier),
+      makeTierSprite(tier),
     ),
     popGlyphs,
     deadBanner: makeDeadBanner(palette),
@@ -824,7 +802,6 @@ export function SuipuffGame({ exitHref }: Readonly<{ exitHref: string }>) {
       alpha = 1,
     ) => {
       const drawWidth = radius * SPRITE_DRAW_PER_RADIUS;
-      const drawHeight = drawWidth * (sprite.height / sprite.width);
       context.save();
       context.globalAlpha = alpha;
       context.translate(x, y + radius * 0.12 * squash);
@@ -833,9 +810,9 @@ export function SuipuffGame({ exitHref }: Readonly<{ exitHref: string }>) {
       context.drawImage(
         sprite,
         -drawWidth / 2,
-        -drawHeight * SPRITE_CENTER_FRAC,
+        -drawWidth * SPRITE_MIDDLE,
         drawWidth,
-        drawHeight,
+        drawWidth,
       );
       context.restore();
     };
@@ -917,14 +894,13 @@ export function SuipuffGame({ exitHref }: Readonly<{ exitHref: string }>) {
       const sprite = atlas.tiers[game.nextTier];
       if (!sprite) return;
       const radius = suipuffTierRadius(game, game.nextTier);
-      const drawWidth = Math.min(radius * SPRITE_DRAW_PER_RADIUS, 46);
-      const drawHeight = drawWidth * (sprite.height / sprite.width);
+      const drawWidth = Math.min(radius * SPRITE_DRAW_PER_RADIUS, 48);
       context.drawImage(
         sprite,
         x + plate.width / 2 - drawWidth / 2,
-        y + 20 + (plate.height - 27) / 2 - drawHeight * SPRITE_CENTER_FRAC,
+        y + 21 + (plate.height - 27) / 2 - drawWidth / 2,
         drawWidth,
-        drawHeight,
+        drawWidth,
       );
     };
 
@@ -1055,6 +1031,7 @@ export function SuipuffGame({ exitHref }: Readonly<{ exitHref: string }>) {
 
   return (
     <main
+      id="main"
       className={styles.game}
       data-arcade-shell="fullscreen"
       aria-labelledby="suipuff-game-title"

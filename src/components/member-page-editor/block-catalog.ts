@@ -3,6 +3,7 @@ import type {
   AdditionalLinksBlock,
   CalloutQuoteBlock,
   EmbedBlock,
+  FactsBlock,
   FeaturedProjectBlock,
   MemberBlock,
   MemberImageRef,
@@ -12,110 +13,107 @@ import type {
   RichTextBlock,
   RichTextDoc,
 } from "@/lib/members/v2/document";
-import { MEMBER_PROJECT_STATUSES } from "@/lib/members/v2/document";
+import {
+  calloutTakesAttribution,
+  MEMBER_PROJECT_STATUSES,
+} from "@/lib/members/v2/document";
+import { playerForPage } from "@/lib/members/v2/embed-address";
 import {
   MAX_CALLOUT_CHARS,
   MAX_CAPTION_CHARS,
   MAX_COLLECTION_ITEMS,
   MAX_IMAGE_ALT_CHARS,
   MAX_EMBED_TITLE_CHARS,
+  MAX_FACT_LABEL_CHARS,
+  MAX_FACT_VALUE_CHARS,
   MAX_LINK_DESCRIPTION_CHARS,
   MAX_LINK_LABEL_CHARS,
   MAX_PROJECT_DESCRIPTION_CHARS,
   MAX_PROJECT_NAME_CHARS,
   MAX_PROJECT_TYPE_CHARS,
+  MAX_PUFF_TEXT_CHARS,
   MAX_URL_CHARS,
 } from "@/lib/members/v2/limits";
 
 import type { MemberEditorIdGenerator } from "./ids";
 
-/**
- * What the Add block menu offers, and which types the editor can build yet.
- *
- * Availability is explicit rather than hidden so incomplete future block
- * types never become half-working controls.
- */
-export type EditorBlockAvailability =
-  | { kind: "available" }
-  | { kind: "unavailable"; reason: string };
-
+/** What the Add block menu offers, the everyday things first. */
 export interface EditorBlockKind {
   type: MemberBlock["type"];
   label: string;
   description: string;
-  availability: EditorBlockAvailability;
-  /** True when the Add flow must collect content before inserting. */
+  /** False when a block is complete the moment it is added. */
   requiresContent: boolean;
 }
 
 export const EDITOR_BLOCK_KINDS: readonly EditorBlockKind[] = [
   {
-    type: "featuredProject",
-    label: "Featured project",
-    description: "One project, given the largest treatment on the page.",
-    availability: { kind: "available" },
-    requiresContent: true,
-  },
-  {
-    type: "projectList",
-    label: "Project list",
-    description: "Several projects in a stacked or compact run.",
-    availability: { kind: "available" },
-    requiresContent: true,
-  },
-  {
-    type: "additionalLinks",
-    label: "Additional links",
-    description: "Labeled links to other places. Your site and socials stay up top.",
-    availability: { kind: "available" },
-    requiresContent: true,
-  },
-  {
-    type: "calloutQuote",
-    label: "Callout or quote",
-    description: "A short note, or a quote with optional attribution.",
-    availability: { kind: "available" },
-    requiresContent: true,
-  },
-  {
     type: "richText",
     label: "Rich text",
-    description: "Headings, paragraphs, and lists in your own words.",
-    availability: { kind: "available" },
+    description: "Headings, paragraphs and lists in your own words.",
     requiresContent: true,
   },
   {
     type: "image",
     label: "Image",
-    description: "One uploaded image with a caption.",
-    availability: { kind: "available" },
+    description: "One picture with a caption.",
     requiresContent: true,
   },
   {
     type: "gallery",
     label: "Gallery",
-    description: "Two or more uploaded images.",
-    availability: { kind: "available" },
+    description: "Two or more pictures: a wall, a collage or instant photos.",
+    requiresContent: true,
+  },
+  {
+    type: "featuredProject",
+    label: "Featured project",
+    description: "One project, larger than everything else.",
+    requiresContent: true,
+  },
+  {
+    type: "projectList",
+    label: "Project list",
+    description: "Several projects as cards, a grid or a short list.",
+    requiresContent: true,
+  },
+  {
+    type: "facts",
+    label: "Facts",
+    description: "Favorites, stats or a top list.",
+    requiresContent: true,
+  },
+  {
+    type: "calloutQuote",
+    label: "Callout or quote",
+    description: "A note, a sticky, a banner, or something someone said.",
+    requiresContent: true,
+  },
+  {
+    type: "additionalLinks",
+    label: "Additional links",
+    description: "Links to other places. Your site and socials stay up top.",
     requiresContent: true,
   },
   {
     type: "embed",
     label: "Embed",
-    description: "Spotify, video, audio, or another iframe-based embed.",
-    availability: { kind: "available" },
+    description: "A YouTube, Vimeo or Spotify link, or any embed code.",
     requiresContent: true,
   },
+  {
+    type: "puff",
+    label: "Puff",
+    description: "The HAM mascot, with something to say if you like.",
+    requiresContent: false,
+  },
+  {
+    type: "divider",
+    label: "Divider",
+    description: "A drawn line between two parts of your page.",
+    requiresContent: false,
+  },
 ];
-
-export function editorBlockKind(type: MemberBlock["type"]): EditorBlockKind {
-  const kind = EDITOR_BLOCK_KINDS.find((entry) => entry.type === type);
-  if (!kind) throw new TypeError(`Unknown editor block type: ${type}`);
-  return kind;
-}
-
-export function isBlockTypeAvailable(type: MemberBlock["type"]): boolean {
-  return editorBlockKind(type).availability.kind === "available";
-}
 
 /** Field limits surfaced to inspector inputs. Server stays authoritative. */
 export const EDITOR_FIELD_LIMITS = {
@@ -129,6 +127,9 @@ export const EDITOR_FIELD_LIMITS = {
   imageAlt: MAX_IMAGE_ALT_CHARS,
   embedTitle: MAX_EMBED_TITLE_CHARS,
   embedInput: 8_192,
+  factLabel: MAX_FACT_LABEL_CHARS,
+  factValue: MAX_FACT_VALUE_CHARS,
+  puffText: MAX_PUFF_TEXT_CHARS,
   url: MAX_URL_CHARS,
   collectionItems: MAX_COLLECTION_ITEMS,
 } as const;
@@ -210,7 +211,7 @@ export function buildAdditionalLinksBlock(
 }
 
 export function buildCalloutQuoteBlock(
-  input: { variant: "note" | "quote"; text: string; attribution: string | null },
+  input: Pick<CalloutQuoteBlock, "variant" | "text" | "attribution">,
   nextId: MemberEditorIdGenerator,
 ): CalloutQuoteBlock {
   return {
@@ -218,7 +219,24 @@ export function buildCalloutQuoteBlock(
     type: "calloutQuote",
     variant: input.variant,
     text: input.text,
-    attribution: input.variant === "quote" ? input.attribution : null,
+    attribution: calloutTakesAttribution(input.variant)
+      ? input.attribution
+      : null,
+  };
+}
+
+export function buildFactsBlock(
+  input: {
+    variant: FactsBlock["variant"];
+    items: ReadonlyArray<{ label: string; value: string | null }>;
+  },
+  nextId: MemberEditorIdGenerator,
+): FactsBlock {
+  return {
+    id: nextId(),
+    type: "facts",
+    variant: input.variant,
+    items: input.items.map((item) => ({ id: nextId(), ...item })),
   };
 }
 
@@ -252,7 +270,8 @@ export type ParsedEmbedInput = Pick<EmbedBlock, "url" | "variant"> & {
 };
 
 /**
- * Accepts either a provider's iframe snippet or its direct HTTPS embed URL.
+ * Accepts a provider's iframe snippet, its direct HTTPS embed address, or an
+ * ordinary link to something on YouTube, Vimeo or Spotify.
  *
  * The document never stores raw HTML. Attribute parsing is intentionally
  * narrow: only src, title, width, and height can influence the typed block;
@@ -262,7 +281,12 @@ export type ParsedEmbedInput = Pick<EmbedBlock, "url" | "variant"> & {
 export function parseEmbedInput(value: string): ParsedEmbedInput | null {
   const trimmed = value.trim();
   if (isLikelyHttpsUrl(trimmed)) {
-    return { url: trimmed, title: null, variant: "standard" };
+    return {
+      url: trimmed,
+      variant: "standard",
+      ...playerForPage(trimmed),
+      title: null,
+    };
   }
 
   const openingTag = trimmed.match(/<iframe\b([^>]*)>/iu)?.[1];

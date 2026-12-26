@@ -14,6 +14,9 @@ import { MemberPageV2Image } from "./MemberPageV2Image";
 import { MemberPageV2Gallery } from "./MemberPageV2Gallery";
 import { MemberPageV2CalloutQuote } from "./MemberPageV2CalloutQuote";
 import { MemberPageV2Embed } from "./MemberPageV2Embed";
+import { MemberPageV2Facts } from "./MemberPageV2Facts";
+import { MemberPageV2Divider } from "./MemberPageV2Divider";
+import { MemberPageV2Puff } from "./MemberPageV2Puff";
 
 /**
  * Image `sizes` hints for one containing viewport, keyed by image-block
@@ -25,48 +28,45 @@ export type MemberPageV2ImageSizes = Readonly<
 >;
 
 /**
- * The public page fills the viewport at its measured content width, so a wide
- * image may claim the full HAM page width above the small-screen gutters.
+ * How wide each kind of picture gets on the public page: the sheet's own width
+ * for `wide`, and the column the block keeps to for the others.
  */
 export const MEMBER_PAGE_PUBLIC_IMAGE_SIZES: MemberPageV2ImageSizes = {
-  framed: "(min-width: 1024px) 768px, calc(100vw - 2.5rem)",
-  wide:
-    "(min-width: 1024px) 960px, (min-width: 640px) calc(100vw - 4rem), calc(100vw - 2.5rem)",
+  framed: "(min-width: 64rem) 56rem, 92vw",
+  wide: "(min-width: 90rem) 82rem, 92vw",
+  polaroid: "(min-width: 27rem) 24rem, 88vw",
+  small: "(min-width: 27rem) 24rem, 92vw",
 };
 
-/** Desktop column estimates in px for each row share, measured per surface. */
-export type MemberPageV2RowColumnPx = Record<
-  Exclude<MemberPageV2Placement, "full">,
-  number
+/** How wide each share of a two-block row gets, once the row is a row. */
+export type MemberPageV2RowColumnSizes = Readonly<
+  Record<Exclude<MemberPageV2Placement, "full">, string>
 >;
 
-/**
- * Public page columns at `lg`: the measured content width (960px) minus one
- * `gap-14` gutter, split by the row ratio. Below `lg` a row is one
- * full-width column, so the hints keep the full-width mobile segments.
- */
-export const MEMBER_PAGE_PUBLIC_ROW_COLUMN_PX: MemberPageV2RowColumnPx = {
-  half: 452,
-  third: 301,
-  "two-thirds": 603,
+/** The public row breakpoints and columns, as `sizes` conditions. */
+export const MEMBER_PAGE_PUBLIC_ROW_COLUMN_SIZES: MemberPageV2RowColumnSizes = {
+  half: "(min-width: 90rem) 39rem, (min-width: 46rem) 45vw",
+  third: "(min-width: 90rem) 26rem, (min-width: 55rem) 30vw",
+  "two-thirds": "(min-width: 90rem) 52rem, (min-width: 55rem) 60vw",
 };
 
 /**
  * Image `sizes` for one placement. `full` hands back the surface's own hints
- * unchanged; a row placement swaps the `lg` segment for the assigned column
- * while keeping the full-width mobile hints, because rows stack below `lg`.
- * Each render surface supplies its own column measurements.
+ * unchanged; a row placement puts the assigned column in front of them, and
+ * they take over again below the width where rows stack. Pictures that stay
+ * small wherever they are keep their own hint.
  */
 export function memberPageV2ImageSizesForPlacement(
   full: MemberPageV2ImageSizes,
-  columns: MemberPageV2RowColumnPx,
+  columns: MemberPageV2RowColumnSizes,
   placement: MemberPageV2Placement,
 ): MemberPageV2ImageSizes {
   if (placement === "full") return full;
   const column = columns[placement];
   return {
-    framed: `(min-width: 1024px) ${column}px, calc(100vw - 2.5rem)`,
-    wide: `(min-width: 1024px) ${column}px, (min-width: 640px) calc(100vw - 4rem), calc(100vw - 2.5rem)`,
+    ...full,
+    framed: `${column}, 92vw`,
+    wide: `${column}, 92vw`,
   };
 }
 
@@ -119,9 +119,7 @@ export function renderMemberPageV2LeafBlock(
     case "image":
       return (
         <MemberPageV2Image
-          imageRef={block.image}
-          caption={block.caption}
-          variant={block.variant}
+          block={block}
           assetMetadata={context.assetMetadata}
           sizes={context.imageSizes[block.variant]}
         />
@@ -137,6 +135,12 @@ export function renderMemberPageV2LeafBlock(
       return <MemberPageV2CalloutQuote block={block} />;
     case "embed":
       return <MemberPageV2Embed block={block} />;
+    case "facts":
+      return <MemberPageV2Facts block={block} />;
+    case "divider":
+      return <MemberPageV2Divider block={block} />;
+    case "puff":
+      return <MemberPageV2Puff block={block} />;
     default:
       return assertNeverMemberBlock(block);
   }

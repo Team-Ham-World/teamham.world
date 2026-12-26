@@ -16,7 +16,7 @@ If implementation reveals that a decision here is unsafe or incompatible with th
 Route the two Flappy Puff unlock paths through `/puffcade`:
 
 - completing the Puff keyboard sequence on the homepage; and
-- clicking the HAM logo five times on the homepage.
+- clicking the HAM mark five times on the homepage. (Since 2026-12-25 that is the large wordmark on the cover; the homepage has no logo in its header.)
 
 `/puffcade` is an on-theme picker for Puff-related games. Each game owns a dedicated route under `/puffcade`; the first is Flappy Puff at `/puffcade/flappy-puff`. The structure supports adding real games later without speculative game infrastructure.
 
@@ -133,12 +133,13 @@ The keyboard and logo state machines live in `src/lib/puff/secret-code.ts`. Thei
 No behavior changes are planned for:
 
 - `src/lib/puff/game.ts`;
-- `src/lib/puff/render.ts`;
 - `src/lib/puff/performance.ts`;
 - `src/lib/puff/leaderboard.ts`; or
 - `src/app/api/puff/leaderboard/route.ts`.
 
 Change these files only if implementation proves an incompatibility. Record the reason in this document first.
+
+The list once included `src/lib/puff/render.ts`, which printed Puff as character art. On 2026-12-25 she was redrawn and that file made way for `draw.ts`, `sprite.ts`, `svg.ts` and `motion.ts`. The games changed their pictures of her, not their rules.
 
 ## 7. Puffcade interface
 
@@ -171,10 +172,10 @@ Do not introduce new colors, fonts, textures, or a separate arcade design system
 
 The card contains:
 
-- static ASCII Puff artwork generated with the existing `renderPuff` machinery;
+- a small drawn scene of the game with Puff in it (`src/components/puffcade-scenes.tsx`);
 - a `PLAYABLE` status stamp;
 - the title `Flappy Puff`;
-- the detail `ASCII arcade · 1 player`;
+- the detail `Arcade · 1 player`;
 - one short gameplay description; and
 - a visible `Play →` affordance.
 
@@ -199,7 +200,7 @@ The Flappy Puff shell is the existing fullscreen sheet. It has the title block a
 - Use correct heading order and semantic page regions; the game route's `h1` is its `FLAPPY PUFF.EXE` title.
 - Give the game card a clear accessible name such as `Play Flappy Puff`.
 - Keep the playable card as one tab stop.
-- Mark decorative ASCII artwork with `aria-hidden="true"`.
+- Mark decorative artwork with `aria-hidden="true"`.
 - Do not open the game automatically when `/puffcade` loads.
 - Preserve the game shell's labeling (`aria-labelledby` / `aria-describedby`) and live score announcements.
 - Landing back on `/puffcade` follows normal page-navigation focus; no card-level focus restoration is required.
@@ -231,8 +232,8 @@ The Flappy Puff shell is the existing fullscreen sheet. It has the title block a
 Implementation is complete only when all of these statements are true:
 
 - Completing the keyboard sequence on `/` lands on `/puffcade`.
-- Clicking the HAM logo five times on `/` lands on `/puffcade`.
-- Partial logo clicks retain the existing progress feedback.
+- Clicking the large HAM mark five times on `/` lands on `/puffcade`.
+- Partial clicks retain the existing progress feedback.
 - Neither homepage trigger mounts game code.
 - The HAM logo remains a normal home link outside the homepage.
 - `/puffcade` loads directly without authentication.

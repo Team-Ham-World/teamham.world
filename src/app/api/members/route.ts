@@ -15,7 +15,19 @@ function json(body: unknown, status = 200) {
 export async function GET() {
   try {
     const members = await listPublishedMembers(6);
-    return json({ members });
+    // Named one by one, so a field added to the directory later does not become
+    // public by itself. Everything here is on the public members page already.
+    return json({
+      members: members.map(
+        ({ slug, displayName, blurb, palette, portraitAssetId }) => ({
+          slug,
+          displayName,
+          blurb,
+          palette,
+          portraitAssetId,
+        }),
+      ),
+    });
   } catch {
     return json({ error: "service_unavailable" }, 503);
   }

@@ -5,6 +5,7 @@ import path from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
+import { EDITOR_BLOCK_KINDS } from "@/components/member-page-editor/block-catalog";
 import { blockOutlineSummary } from "@/components/member-page-editor/block-outline";
 import { BlockInspector } from "@/components/member-page-editor/block-inspector";
 import { BlockOutline } from "@/components/member-page-editor/block-outline";
@@ -55,7 +56,11 @@ import {
   resolveEnabledThemeAccent,
 } from "@/lib/members/v2/themes";
 
+import { PROJECTS } from "@/data/projects";
+import { MEMBER_HEADER_LAYOUTS } from "@/lib/members/v2/look";
 import {
+  canonicalMemberPageDocument,
+  dressedMemberPageDocument,
   externalProject,
   minimalMemberPageDocument,
 } from "../fixtures/member-v2/documents";
@@ -208,7 +213,7 @@ describe("showcase canvas parity", () => {
     },
   ]);
 
-  it("uses the public two-column Showcase treatment with desktop editor chrome", () => {
+  it("uses the public Showcase treatment with editor chrome around it", () => {
     const html = renderToStaticMarkup(
       <EditorCanvas
         document={showcaseDocument}
@@ -222,9 +227,8 @@ describe("showcase canvas parity", () => {
 
     expect(html).toContain('data-member-layout="showcase"');
     expect(html).toContain('data-profile-showcase="true"');
-    expect(html).toContain(
-      "lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]",
-    );
+    expect(html).toContain('data-header="classic"');
+    expect(html.match(/data-header-slot="true"/g)).toHaveLength(1);
     expect(html).toContain('data-featured-project-layout="showcase"');
     expect(html).toContain("Showcase");
     expect(html).toContain("Editing Featured project");
@@ -278,13 +282,15 @@ describe("showcase canvas parity", () => {
     expect(html).toContain('data-featured-project-layout="showcase"');
     expect(html.indexOf("Showcase")).toBeLessThan(html.indexOf("Text later-note"));
 
-    // One list, so the document keeps one order and one set of positions:
-    // `lg:contents` hands the items to the grid rather than splitting them
-    // across two lists that drag-and-drop would have to reconcile.
+    // One list, so the document keeps one order and one set of positions: the
+    // first item is marked, and the style sheet moves that one beside the
+    // profile, rather than splitting the blocks across two lists that
+    // drag-and-drop would have to reconcile.
     expect(html.match(/data-editor-block-list="true"/g)).toHaveLength(1);
-    expect(html).toContain("lg:contents");
-    expect(html).toContain("lg:col-start-2");
-    expect(html).toContain("lg:col-span-2");
+    expect(html.match(/data-header-slot="true"/g)).toHaveLength(1);
+    expect(html.indexOf('data-header-slot="true"')).toBeLessThan(
+      html.indexOf("Showcase"),
+    );
     expect(html).toContain("Edit Featured project, position 1 of 3");
     expect(html).toContain("Edit Callout or quote, position 3 of 3");
   });
@@ -329,6 +335,35 @@ describe("showcase canvas parity", () => {
     expect(html).toContain("Text first-note");
   });
 
+  it("puts every block under the profile for any other header", () => {
+    for (const header of MEMBER_HEADER_LAYOUTS) {
+      const html = renderToStaticMarkup(
+        <EditorCanvas
+          document={{
+            ...showcaseDocument,
+            frame: {
+              ...showcaseDocument.frame,
+              ...(header === "classic" ? {} : { look: { header } }),
+            },
+          }}
+          theme={resolvedTheme}
+          assetMetadata={new Map()}
+          selection={null}
+          callbacks={CANVAS_CALLBACKS}
+          interactive
+        />,
+      );
+
+      expect(html).toContain(`data-header="${header}"`);
+      expect(html.includes('data-profile-showcase="true"'), header).toBe(
+        header === "classic",
+      );
+      expect(html).toContain(
+        `data-featured-project-layout="${header === "classic" ? "showcase" : "standard"}"`,
+      );
+    }
+  });
+
   it("holds the showcase slot in every theme", () => {
     for (const definition of getEnabledMemberThemes()) {
       const theme = resolveEnabledThemeAccent(
@@ -366,7 +401,7 @@ describe("mobile inspector sheet", () => {
   it("renders a keyboard-safe modal sheet with a 44px close control", () => {
     const html = renderToStaticMarkup(
       <MobileInspectorSheet
-        title="Gallery settings"
+        title="Gallery"
         titleId="sheet-title"
         descriptionId="sheet-description"
         onClose={() => undefined}
@@ -380,8 +415,12 @@ describe("mobile inspector sheet", () => {
     expect(html).toContain('aria-labelledby="sheet-title"');
     expect(html).toContain("100dvh");
     expect(html).toContain("overflow-x-hidden");
-    expect(html).toContain("max-w-full");
-    expect(html).toMatch(/<button[^>]*min-h-11/);
+    expect(html).toMatch(/<button[^>]*class="[^"]*\bsize-11\b/);
+    expect(html).toContain('aria-label="Close Gallery"');
+    // The way out stays put while the form scrolls, and a field that is
+    // scrolled to has to stop below it.
+    expect(html).toContain("sticky top-0");
+    expect(html).toContain("scroll-padding-top:4.75rem");
   });
 
   it("closes on Escape and traps forward Tab at the last control", () => {
@@ -712,6 +751,35 @@ describe("block outline", () => {
       blockOutlineSummary(callout("b")),
     );
   });
+
+  it("has something to say about every kind of block there is", () => {
+    const page = dressedMemberPageDocument();
+    const leaves = [
+      ...canonicalMemberPageDocument().blocks,
+      ...page.blocks,
+    ].flatMap((entry) => (entry.type === "row" ? entry.blocks : [entry]));
+    expect(new Set(leaves.map((block) => block.type)).size).toBe(
+      EDITOR_BLOCK_KINDS.length,
+    );
+    for (const block of leaves) {
+      expect(blockOutlineSummary(block).trim(), block.id).not.toBe("");
+    }
+
+    // A title of one's own says more than anything the content could.
+    expect(
+      blockOutlineSummary(leaves.find((block) => block.id === "text-card")!),
+    ).toBe("Now");
+    // HAM's projects go by their names, not by what the address bar shows.
+    const project = PROJECTS[0];
+    expect(
+      blockOutlineSummary({
+        id: "ham",
+        type: "featuredProject",
+        variant: "card",
+        project: { kind: "ham", projectSlug: project.slug },
+      }),
+    ).toBe(project.name);
+  });
 });
 
 describe("row editor integration", () => {
@@ -906,7 +974,7 @@ describe("row editor integration", () => {
       />,
     );
 
-    expect(html).toContain("Row layout");
+    expect(html).toContain("This block shares a row with another one.");
     expect(html).toContain('id="block-a-row-ratio"');
     expect(html).toContain('<option value="1:2" selected="">');
     expect(html).toContain("Equal width");
@@ -954,7 +1022,7 @@ describe("row editor integration", () => {
       />,
     );
     expect(neither).not.toContain("Pair with");
-    expect(neither).not.toContain("Row layout");
+    expect(neither).not.toContain("row-ratio");
   });
 
   it("resolves nested row validation paths to the correct leaf control", () => {
@@ -999,7 +1067,8 @@ describe("row editor integration", () => {
   });
 
   it("groups a row as one numbered outline entry with both children selectable", () => {
-    const rows = Array.from({ length: 6 }, (_, i) => rowOf(`l${i}`, `r${i}`));
+    const count = MAX_BLOCKS / 2;
+    const rows = Array.from({ length: count }, (_, i) => rowOf(`l${i}`, `r${i}`));
     const html = renderToStaticMarkup(
       <BlockOutline
         document={docWithEntries(rows)}
@@ -1013,9 +1082,9 @@ describe("row editor integration", () => {
       />,
     );
 
-    expect(html.match(/Two-block row/g)).toHaveLength(6);
+    expect(html.match(/Two-block row/g)).toHaveLength(count);
     expect(html).toContain("Text l0");
-    expect(html).toContain("Text r5");
+    expect(html).toContain(`Text r${count - 1}`);
     expect(html).toContain('aria-pressed="true"');
     expect(html).toContain(`${MAX_BLOCKS} of ${MAX_BLOCKS} blocks used`);
   });

@@ -1,18 +1,19 @@
+/*
+ * The writing field. It sets text the way the page does, at the size of the
+ * form around it, so a heading or a quote is recognisable before it lands.
+ */
 .editor {
-  min-height: 12rem;
+  min-height: 11rem;
   padding: 1rem;
   color: var(--color-ink);
-  background: var(--color-paper);
   outline: none;
   line-height: 1.65;
   overflow-wrap: anywhere;
 }
 
-.editor:focus-visible {
-  box-shadow: 4px 4px 0 0 var(--color-interactive-blue);
-}
-
-.editor > * + * {
+.editor > * + *,
+.editor li > * + *,
+.editor blockquote > * + * {
   margin-top: 0.9rem;
 }
 
@@ -26,13 +27,19 @@
 }
 
 .editor h2 {
-  margin-top: 2rem;
-  font-size: 1.65rem;
+  font-size: 1.6rem;
 }
 
 .editor h3 {
-  margin-top: 1.6rem;
-  font-size: 1.3rem;
+  font-size: 1.25rem;
+}
+
+.editor > * + h2 {
+  margin-top: 1.75rem;
+}
+
+.editor > * + h3 {
+  margin-top: 1.4rem;
 }
 
 .editor ul,
@@ -53,10 +60,23 @@
 }
 
 .editor blockquote {
-  border-left: 4px solid var(--color-ink);
-  padding-left: 1rem;
+  position: relative;
+  padding-left: 2rem;
   color: var(--color-muted);
   font-style: italic;
+}
+
+.editor blockquote::before {
+  position: absolute;
+  top: 0.05em;
+  left: 0;
+  font-family: var(--font-display);
+  font-size: 2.75rem;
+  font-style: normal;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--color-decorative-red);
+  content: "\201C";
 }
 
 .editor a {
@@ -65,19 +85,4 @@
   text-decoration: underline;
   text-decoration-thickness: 2px;
   text-underline-offset: 4px;
-}
-
-.editor p.is-editor-empty:first-child::before {
-  content: attr(data-placeholder);
-  float: left;
-  height: 0;
-  color: var(--color-muted);
-  pointer-events: none;
-}
-
-@media (max-width: 399px) {
-  .editor {
-    min-height: 10rem;
-    padding: 0.8rem;
-  }
 }
