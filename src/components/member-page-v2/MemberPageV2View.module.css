@@ -235,9 +235,8 @@
 
 @container page (min-width: 54rem) {
   /*
-   * Side by side: the first block shares the top row with the profile, and
-   * whichever of the two is shorter stays in view while the other scrolls past.
-   * The entries stay one list; it only hands its items to this grid.
+   * Side by side: the first block shares the top row with the profile. The
+   * entries stay one list; it only hands its items to this grid.
    */
   .layout[data-profile-showcase="true"] {
     grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
@@ -258,22 +257,26 @@
     align-self: start;
   }
 
-  .layout[data-profile-showcase="true"] > .profile,
-  .layout[data-header="sidebar"] > .profile {
-    align-self: start;
-  }
-
   .layout[data-header="sidebar"] {
     grid-template-columns: minmax(14rem, 19rem) minmax(0, 1fr);
     column-gap: var(--column-gap);
   }
 }
 
-/* Only on a window tall enough that a pinned profile is never cut off. */
+/*
+ * Next to something longer, the profile stays in view while that scrolls past.
+ *
+ * It moves inside `.profile`, which is exactly as tall as the row they share,
+ * and so it stops where the next block begins. Pinning `.profile` itself would
+ * not: a pinned item may travel to the end of the whole grid, across every
+ * block below.
+ *
+ * Only on a window tall enough that a pinned profile is never cut off.
+ */
 @media (min-height: 46rem) {
   @container page (min-width: 54rem) {
-    .layout[data-profile-showcase="true"] > .profile,
-    .layout[data-header="sidebar"] > .profile {
+    .layout[data-profile-showcase="true"] > .profile > .pinned,
+    .layout[data-header="sidebar"] > .profile > .pinned {
       position: sticky;
       top: 2rem;
     }
